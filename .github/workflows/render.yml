@@ -13,7 +13,7 @@ on:
         required: false
         default: ''
       lite:
-        description: 경량 모드 (540p 렌더 후 확대, 약 4배 빠름)
+        description: 경량 모드 (540p 렌더 후 확대, 약 3배 빠름)
         type: boolean
         default: false
       force:
