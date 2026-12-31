@@ -1,8 +1,8 @@
 {
-  "name": "physics-reels",
-  "version": "2.0.0",
+  "name": "miracle-reels",
+  "version": "3.0.0",
   "private": true,
-  "description": "Silent physics-law reels: real numerical simulation, CPU rendering, fully automated.",
+  "description": "Marble-race highlight reels: hundreds of honest physics runs, the wildest one rendered, fully automated.",
   "type": "module",
   "scripts": {
     "episode": "node scripts/make-episode.js",

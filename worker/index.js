@@ -21,7 +21,7 @@ async function authorized(env, request) {
 }
 const gh = (env, path, init = {}) => fetch(`https://api.github.com/repos/${env.GITHUB_REPO}${path && `/${path}`}`, {
   ...init,
-  headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'physics-reels-api', 'X-GitHub-Api-Version': '2022-11-28', ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+  headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'miracle-reels-api', 'X-GitHub-Api-Version': '2022-11-28', ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
 });
 const decode = (b64) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0))));
 const encode = (obj) => { const u = new TextEncoder().encode(`${JSON.stringify(obj, null, 2)}\n`); let s = ''; for (const c of u) s += String.fromCharCode(c); return btoa(s); };
@@ -57,15 +57,15 @@ export default {
       if (route === 'GET jobs/video') {
         const { data } = await readJson(env, 'data/queue.json');
         const job = data.jobs.find((j) => j.id === Number(url.searchParams.get('id')));
-        return job ? json({ url: job.video_url, cover_url: job.cover_url, caption: job.caption, law_id: job.law_id, title: job.title }) : json({ error: 'not found' }, 404);
+        return job ? json({ url: job.video_url, cover_url: job.cover_url, caption: job.caption, scenario: job.scenario, candidates: job.candidates, miracle_score: job.miracle_score, finish_margin_s: job.finish_margin_s, winner: job.winner, duration: job.duration }) : json({ error: 'not found' }, 404);
       }
       if (route === 'POST jobs') {
         // 지금 바로 한 편 렌더링. 비운 값은 다음 화·카탈로그 순서·자동 시드로 채워진다
-        const { episode, law_id: law, seed } = await request.json().then((b) => b ?? {}, () => ({}));
+        const { episode, scenario, seed } = await request.json().then((b) => b ?? {}, () => ({}));
         if (episode != null && !(Number.isInteger(episode) && episode >= 1 && episode <= 99999)) return json({ error: 'bad episode' }, 400);
-        if (law != null && !catalog.order.some((c) => c.law_id === law)) return json({ error: 'bad law_id' }, 400);
+        if (scenario != null && !catalog.order.some((c) => c.scenario === scenario)) return json({ error: 'bad scenario' }, 400);
         if (seed != null && !(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)) return json({ error: 'bad seed' }, 400);
-        const res = await gh(env, 'actions/workflows/render.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: await branch(env), inputs: { episode: String(episode ?? ''), law_id: law ?? '', seed: String(seed ?? ''), force: true } }) });
+        const res = await gh(env, 'actions/workflows/render.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: await branch(env), inputs: { episode: String(episode ?? ''), scenario: scenario ?? '', seed: String(seed ?? ''), force: true } }) });
         if (!res.ok) throw new Error(`github dispatch ${res.status}`);
         return json({ queued: true }, 202);
       }

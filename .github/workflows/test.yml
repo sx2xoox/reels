@@ -20,6 +20,6 @@ jobs:
       - name: 드라이런과 경량 스틸
         run: |
           command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
-          node scripts/make-episode.js --episode next --dry-run
-          node scripts/make-episode.js --law chaos --seed 42 --still 3.5 --lite
-          test -s out/preview-chaos-42/still-3.5.png
+          node scripts/make-episode.js --episode next --candidates 500 --dry-run
+          node scripts/make-episode.js --scenario edge-hang-drama --seed 42 --candidates 200 --still 1 --lite
+          test -s out/preview-edge-hang-drama-42/still-1.png

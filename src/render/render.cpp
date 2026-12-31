@@ -1,5 +1,5 @@
-// 물리 법칙 릴스 렌더러: CPU 레이트레이서 (외부 라이브러리·GPU 불필요).
-// 고정 물체의 조명은 한 번 굽고, 움직이는 공·막대의 그림자는 해석적으로 구해 노이즈가 없다.
+// 구슬 하이라이트 렌더러: CPU 레이트레이서 (외부 라이브러리·GPU 불필요).
+// 월넛 벽, 황동 레일, 강철 핀, 유리·에나멜 구슬. 고정 장치의 그림자는 한 번 굽고 움직이는 것의 그림자는 해석적으로 구한다.
 //   render scene.txt [--scale 1] [--spp 10] [--from A] [--to B] > raw rgb24
 #include <atomic>
 #include <cmath>
@@ -45,329 +45,176 @@ static float vnoise(float x, float y, float z) {
   return mixf(r[0], r[1], fz);
 }
 
-// ---------- 스튜디오 조명 ----------
-static const V KEY = norm({-0.62f, 0.78f, 0.86f}); // 왼쪽 위 앞의 큰 소프트박스
-static const float KEY_ANG = 0.15f;                // 각반경(라디안) = 그림자 부드러움
-static const float KEY_E = 2.05f;
-static V KU, KV2;
+
+// ---------- 조명: 어두운 공방, 왼쪽 위 따뜻한 텅스텐 스포트라이트 ----------
+static const V KEY = norm({-0.62f, 0.74f, 0.66f});
+static const float KEY_ANG = 0.075f, KEY_E = 9.2f;
+static const V KC = {1.0f, 0.86f, 0.68f};
+static V KU, KW; static float CX = 0, CY = 0, VW = 9.6f; // 지금 프레임의 카메라
 static float boxLight(V d, V dir, V u, V v, float hw, float hh, float soft) {
-  float c = dot(d, dir);
-  if (c <= 0.05f) return 0;
-  float a = fabsf(dot(d, u) / c), b = fabsf(dot(d, v) / c);
+  float c = dot(d, dir); if (c <= 0.05f) return 0; float a = fabsf(dot(d, u) / c), b = fabsf(dot(d, v) / c);
   return (1 - smooth(hw - soft, hw + soft, a)) * (1 - smooth(hh - soft, hh + soft, b));
 }
-static V envLight(V d, bool withKey, float rough) {
-  float up = d.y * 0.5f + 0.5f;
-  V c = mix(V{0.50f, 0.45f, 0.40f}, V{0.98f, 0.98f, 1.0f}, smooth(0.15f, 0.95f, up));
-  // 카메라 뒤의 어두운 스튜디오: 금속·래커에 명암을 준다
-  float dark = smooth(0.35f, 0.95f, d.z) * (1 - smooth(0.25f, 0.75f, fabsf(d.y)));
-  c = c * (1 - 0.62f * dark);
-  float s = 0.02f + rough * 0.6f;
-  static const V SD = norm({0.92f, 0.12f, 0.5f});
-  static const V SU = norm(cross({0, 1, 0}, SD)), SV = cross(SD, SU);
-  c = c + V{2.3f, 2.4f, 2.6f} * boxLight(d, SD, SU, SV, 0.13f, 0.75f, s);
-  if (withKey) c = c + V{8.5f, 8.1f, 7.5f} * boxLight(d, KEY, KU, KV2, 0.24f, 0.24f, s) * (1 / (1 + rough * 6));
+static V envLight(V d, bool key, float rough) {
+  static const V SD = norm({0.95f, 0.05f, 0.42f}), SU = norm(cross({0, 1, 0}, SD)), SV = cross(SD, SU), TD = norm({-0.15f, 0.95f, 0.45f}), TU = norm(cross({0, 0, 1}, TD)), TV = cross(TD, TU);
+  V c = mix(V{0.035f, 0.024f, 0.018f}, V{0.20f, 0.165f, 0.13f}, smooth(-0.3f, 1, d.y)); float s = 0.05f + rough * 0.7f;
+  c = c + V{1.5f, 1.28f, 1.0f} * boxLight(d, TD, TU, TV, 0.55f, 0.28f, s + 0.1f) + V{0.55f, 0.60f, 0.70f} * boxLight(d, SD, SU, SV, 0.10f, 0.9f, s);
+  if (key) c = c + V{15.f, 12.6f, 9.6f} * boxLight(d, KEY, KU, KW, 0.20f, 0.20f, s) * (1 / (1 + rough * 5));
   return c;
 }
+// 스포트라이트의 밝은 자리. 카메라를 따라가 어디를 비춰도 같은 분위기를 유지한다
+static inline float pool(V p) { float q = 9.6f / VW, x = (p.x - CX) * q + 1.3f, y = (p.y - CY) * q - 2.0f; return 0.34f + 0.80f * expf(-(x * x / 30 + y * y / 62)); }
 
 // ---------- 장면 ----------
-enum Kind { WOOD = 0, BRASS = 1, STONE = 2 };
-struct Face { int nu = 0, nv = 0; vector<V> amb; vector<float> key; };
-struct Box {
-  float cx, cy, tilt, hl, hh, zc, hd; int kind, color; float hitT, hitX, amp; uint32_t seed;
-  float ca, sa; int rib; float u0, na, nb; bool e0, e1; // 띠의 일부: 시작 호 길이, 양 끝 법선 기울기, 진짜 끝인지
-};
-struct Ribbon { float L; int color; Face f[4]; int b0, b1; float fill = -1; }; // f: 0 위, 1 아래, 2 앞, 3 양끝
-static vector<Ribbon> ribs;
-struct Peg { float x, y, r, z1; };
-struct Decal { int w, h; vector<float> px; float x0, y0, ww, hh, t0, t1, fade; float a = 0; };
-
-static vector<Box> boxes; static vector<Peg> pegs; static vector<Decal> decals; static vector<const Decal*> live;
-static int W, H, FR, SUB; static float FPSV, BR, ZP, TOP, BOT;
-static float VX, LIFT; static int NB = 0, NR = 0; static vector<float> track, brad, rrad; static vector<int> bcol, rkind; // track: 프레임마다 fill[] + (SUB+1)*(공 xyz각 + 막대 6)
-
-static const float CELL = 0.5f; static const float XR = 7.f;
-static int GX, GY; static vector<vector<int>> gridB, gridP;
-static inline int cellOf(float x, float y) {
-  int i = (int)floorf((x + XR) / CELL), j = (int)floorf((TOP - y) / CELL);
-  if (i < 0 || j < 0 || i >= GX || j >= GY) return -1;
-  return j * GX + i;
+enum Mat { BRASS = 1, STEEL = 2, RUBBER = 3, CORD = 4 };
+struct Cap { V a, b; float r; int m; }; struct Cyl { float x, y, r, z0, z1; int m; };
+static vector<Cap> caps; static vector<Cyl> cyls;
+static int W, H, FR, SUB, NB = 0, NR = 0, ND = 0; static float FPSV, TOP, BOT, PLANE = 0.45f, LIFT = 4;
+static vector<float> track, cam, brad, rrad; static vector<int> bmat, bnum, rmat; static vector<Cyl> dyn;
+static const float CELL = 0.5f, XR = 7.f, ZTOP = 1.05f; static int GX, GY; static vector<vector<int>> gCap, gCyl, gBall, gRod, gDyn, gShade;
+struct Sub { vector<V> c, a, b, d; vector<float> ang; };
+struct Now { const Sub *p, *q; float f; V c(int k) const { return mix(p->c[k], q->c[k], f); } V d(int k) const { return mix(p->d[k], q->d[k], f); } float ang(int k) const { return mixf(p->ang[k], q->ang[k], f); } V a(int k) const { return mix(p->a[k], q->a[k], f); } V b(int k) const { return mix(p->b[k], q->b[k], f); } };
+struct Hit { float t = 1e9f; int type = -1, id = 0, m = 0; V n, p; bool cap = false; float cx = 0, cy = 0; }; // type 0 벽, 1 금속, 3 구슬
+static inline int cellOf(float x, float y) { int i = (int)floorf((x + XR) / CELL), j = (int)floorf((TOP - y) / CELL); return i < 0 || j < 0 || i >= GX || j >= GY ? -1 : j * GX + i; }
+static inline bool hitBall(V c, float R, V o, V d, float tmax, float& t) { V q = o - c; float b = dot(q, d), D = b * b - (dot(q, q) - R * R); if (D < 0) return false; t = -b - sqrtf(D); return t > 1e-4f && t < tmax; }
+static inline bool hitCap(V a, V b, float R, V o, V d, float tmax, float& t, V& n) {
+  V ba = b - a, oa = o - a; float bb = dot(ba, ba), bd = dot(ba, d), bo = dot(ba, oa), od = dot(oa, d), oo = dot(oa, oa), A = bb - bd * bd, B = bb * od - bo * bd, C = bb * oo - bo * bo - R * R * bb, D = B * B - A * C;
+  if (D < 0) return false; t = A > 1e-9f ? (-B - sqrtf(D)) / A : 0; float y = bo + t * bd;
+  if (!(A > 1e-9f && y > 0 && y < bb)) { V oc = y <= 0 ? oa : o - b; float e = dot(d, oc), f = dot(oc, oc) - R * R, h = e * e - f; if (h < 0) return false; t = -e - sqrtf(h); y = y <= 0 ? 0 : bb; }
+  if (t < 1e-4f || t >= tmax) return false; n = norm(oa + d * t - ba * (y / bb)); return true;
 }
-static float ZTOP = 1.3f;
-
-struct Hit { float t = 1e9f; int type = -1; int id = 0; V n; V p; V l; int face = 0; float u = 0; };
-
-static inline bool hitBox(const Box& b, V o, V d, float tmax, Hit& h) {
-  float ox = o.x - b.cx, oy = o.y - b.cy;
-  float lx = ox * b.ca + oy * b.sa, ly = -ox * b.sa + oy * b.ca, lz = o.z - b.zc;
-  float dx = d.x * b.ca + d.y * b.sa, dy = -d.x * b.sa + d.y * b.ca, dz = d.z;
-  float ix = 1 / (fabsf(dx) < 1e-7f ? 1e-7f : dx), iy = 1 / (fabsf(dy) < 1e-7f ? 1e-7f : dy), iz = 1 / (fabsf(dz) < 1e-7f ? 1e-7f : dz);
-  float ax = (-b.hl - lx) * ix, bx = (b.hl - lx) * ix; if (ax > bx) swap(ax, bx);
-  float ay = (-b.hh - ly) * iy, by = (b.hh - ly) * iy; if (ay > by) swap(ay, by);
-  float az = (-b.hd - lz) * iz, bz = (b.hd - lz) * iz; if (az > bz) swap(az, bz);
-  float t0 = max(ax, max(ay, az)), t1 = min(bx, min(by, bz));
-  if (t0 > t1 || t0 < 1e-4f || t0 >= tmax) return false;
-  h.t = t0; h.type = 1;
-  h.l = {lx + dx * t0, ly + dy * t0, lz + dz * t0};
-  V n;
-  if (t0 == ax) { n = {dx > 0 ? -1.f : 1.f, 0, 0}; h.face = 3; }
-  else if (t0 == ay) { float q = mixf(b.na, b.nb, h.l.x / b.hl * 0.5f + 0.5f); n = {-sinf(q), cosf(q), 0}; if (dy > 0) n = n * -1.f; h.face = dy > 0 ? 1 : 0; }
-  else { n = {0, 0, dz > 0 ? -1.f : 1.f}; h.face = 2; }
-  // 모서리 라운딩(법선만): 하이라이트가 모서리를 따라 흐른다
-  const float bv = 0.035f;
-  V e = {(h.l.x < 0 ? b.e0 : b.e1) ? clampf((fabsf(h.l.x) - (b.hl - bv)) / bv, 0, 1) : 0.f, clampf((fabsf(h.l.y) - (b.hh - bv)) / bv, 0, 1), clampf((fabsf(h.l.z) - (b.hd - bv)) / bv, 0, 1)};
-  n = norm(n + V{h.l.x > 0 ? e.x * e.x : -e.x * e.x, h.l.y > 0 ? e.y * e.y : -e.y * e.y, h.l.z > 0 ? e.z * e.z : -e.z * e.z} * 0.75f);
-  h.n = {n.x * b.ca - n.y * b.sa, n.x * b.sa + n.y * b.ca, n.z};
-  return true;
+static inline bool hitCyl(const Cyl& c, V o, V d, float tmax, float& t, V& n, bool& cap) {
+  float ox = o.x - c.x, oy = o.y - c.y;
+  if (d.z < -1e-6f && o.z > c.z1) { float q = (c.z1 - o.z) / d.z, x = ox + d.x * q, y = oy + d.y * q, r2 = x * x + y * y; if (r2 < c.r * c.r && q > 1e-4f && q < tmax) { t = q; cap = true; float e = clampf((sqrtf(r2) - (c.r - 0.02f)) / 0.02f, 0, 1); n = norm(V{x / c.r * e * 1.2f, y / c.r * e * 1.2f, 1}); return true; } }
+  float a = d.x * d.x + d.y * d.y, b = ox * d.x + oy * d.y, q = ox * ox + oy * oy - c.r * c.r, D = b * b - a * q; if (D < 0 || a < 1e-9f) return false;
+  t = (-b - sqrtf(D)) / a; if (t < 1e-4f || t >= tmax) return false; float z = o.z + d.z * t; if (z < c.z0 || z > c.z1) return false; cap = false; n = {(ox + d.x * t) / c.r, (oy + d.y * t) / c.r, 0}; return true;
 }
-static inline bool hitPeg(const Peg& c, V o, V d, float tmax, Hit& h) {
-  float ox = o.x - c.x, oy = o.y - c.y, a = d.x * d.x + d.y * d.y, b = ox * d.x + oy * d.y, q = ox * ox + oy * oy - c.r * c.r;
-  float D = b * b - a * q; if (D < 0 || a < 1e-9f) return false;
-  float t = (-b - sqrtf(D)) / a; if (t < 1e-4f || t >= tmax) return false;
-  float z = o.z + d.z * t; if (z < 0 || z > c.z1) return false;
-  h.t = t; h.type = 2; h.n = {(ox + d.x * t) / c.r, (oy + d.y * t) / c.r, 0};
-  return true;
-}
-// 셔터 안의 한 순간. 두 하위 구간 사이를 필요할 때만 보간한다 (공 수백 개도 빠르게)
-struct Sub { vector<V> c, a, b; vector<float> ang; };
-struct Balls { const Sub *p, *q; float f; V c(int k) const { return mix(p->c[k], q->c[k], f); } float ang(int k) const { return mixf(p->ang[k], q->ang[k], f); } V a(int k) const { return mix(p->a[k], q->a[k], f); } V b(int k) const { return mix(p->b[k], q->b[k], f); } };
-static vector<vector<int>> gridBall, gridShade; // 프레임마다: 공이 있는 칸, 공의 그림자·차폐가 닿는 칸
-static inline bool hitBall(V c, float R, V o, V d, float tmax, float& t) {
-  V q = o - c; float b = dot(q, d), D = b * b - (dot(q, q) - R * R); if (D < 0) return false;
-  t = -b - sqrtf(D); return t > 1e-4f && t < tmax;
-}
-static inline bool hitRod(V a, V b, float R, V o, V d, float tmax, float& t, V& n) {
-  V ba = b - a, oa = o - a; float bb = dot(ba, ba), bd = dot(ba, d), bo = dot(ba, oa), A = bb - bd * bd, B = bb * dot(d, oa) - bo * bd, C = bb * dot(oa, oa) - bo * bo - R * R * bb, D = B * B - A * C;
-  if (D < 0 || A < 1e-9f) return false; t = (-B - sqrtf(D)) / A; float y = bo + t * bd; if (t < 1e-4f || t >= tmax || y < 0 || y > bb) return false;
-  n = (oa + d * t - ba * (y / bb)) * (1 / R); return true;
-}
-// 물체는 모두 벽(z=0)과 z=ZTOP 사이 얇은 판 안에 있다. 그 구간만 격자를 따라 걷는다.
-static Hit trace(V o, V d, const Balls* bl, int skipBall, bool anyHit = false) {
-  Hit best;
-  float t0 = 0, t1 = 1e9f;
-  if (d.z < 0) { t1 = -o.z / d.z; if (o.z > ZTOP) t0 = (ZTOP - o.z) / d.z; }
-  else if (d.z > 1e-6f) t1 = (ZTOP - o.z) / d.z;
-  bool wall = d.z < -1e-6f;
-  if (bl) { for (int k = 0; k < NR; k++) { float t; V n; if (hitRod(bl->a(k), bl->b(k), rrad[k], o, d, best.t, t, n)) { best.t = t; best.type = 4; best.id = k; best.n = n; } } }
-  float x = o.x + d.x * t0, y = o.y + d.y * t0;
-  int i = (int)floorf((x + XR) / CELL), j = (int)floorf((TOP - y) / CELL);
-  int si = d.x > 0 ? 1 : -1, sj = d.y > 0 ? -1 : 1;
-  float tdx = fabsf(d.x) > 1e-7f ? CELL / fabsf(d.x) : 1e9f, tdy = fabsf(d.y) > 1e-7f ? CELL / fabsf(d.y) : 1e9f;
-  float nx = fabsf(d.x) > 1e-7f ? t0 + ((-XR + (i + (si > 0)) * CELL) - x) / d.x : 1e9f;
-  float ny = fabsf(d.y) > 1e-7f ? t0 + ((TOP - (j + (sj > 0)) * CELL) - y) / d.y : 1e9f;
-  float t = t0;
-  for (int g = 0; g < 64 && t < t1 && t < best.t; g++) {
+static Hit trace(V o, V d, const Now* N, int skip, bool any = false) {
+  Hit h; float t0 = 0, t1 = 1e9f; if (d.z < 0) { t1 = -o.z / d.z; if (o.z > ZTOP) t0 = (ZTOP - o.z) / d.z; } else if (d.z > 1e-6f) t1 = (ZTOP - o.z) / d.z;
+  float x = o.x + d.x * t0, y = o.y + d.y * t0; int i = (int)floorf((x + XR) / CELL), j = (int)floorf((TOP - y) / CELL), si = d.x > 0 ? 1 : -1, sj = d.y > 0 ? -1 : 1;
+  float dx = fabsf(d.x) > 1e-7f ? CELL / fabsf(d.x) : 1e9f, dy = fabsf(d.y) > 1e-7f ? CELL / fabsf(d.y) : 1e9f, nx = fabsf(d.x) > 1e-7f ? t0 + ((-XR + (i + (si > 0)) * CELL) - x) / d.x : 1e9f, ny = fabsf(d.y) > 1e-7f ? t0 + ((TOP - (j + (sj > 0)) * CELL) - y) / d.y : 1e9f, t = t0, q; V n; bool cap;
+  auto metal = [&](int m, bool c, float ax, float ay) { h.t = q; h.type = 1; h.m = m; h.n = n; h.cap = c; h.cx = ax; h.cy = ay; };
+  for (int g = 0; g < 60 && t < t1 && t < h.t; g++) {
     if (i < 0 || j < 0 || i >= GX || j >= GY) { if ((i < 0 && si < 0) || (i >= GX && si > 0) || (j < 0 && sj < 0) || (j >= GY && sj > 0)) break; }
-    else {
-      int c = j * GX + i;
-      for (int id : gridB[c]) { Hit h; if (hitBox(boxes[id], o, d, best.t, h)) { h.id = id; h.l.x += boxes[id].u0 + boxes[id].hl; h.u = 1; best = h; if (anyHit) return best; } }
-      if (bl) for (int k : gridBall[c]) if (k != skipBall) { float q; if (hitBall(bl->c(k), brad[k], o, d, best.t, q)) { best = Hit(); best.t = q; best.type = 3; best.id = k; } }
-      for (int id : gridP[c]) { Hit h; if (hitPeg(pegs[id], o, d, best.t, h)) { h.id = id; best = h; if (anyHit) return best; } }
-    }
-    if (nx < ny) { t = nx; nx += tdx; i += si; } else { t = ny; ny += tdy; j += sj; }
+    else { const int c = j * GX + i;
+      for (int k : gCap[c]) if (hitCap(caps[k].a, caps[k].b, caps[k].r, o, d, h.t, q, n)) { metal(caps[k].m, false, 0, 0); if (any) return h; }
+      for (int k : gCyl[c]) if (hitCyl(cyls[k], o, d, h.t, q, n, cap)) { metal(cyls[k].m, cap, cyls[k].x, cyls[k].y); if (any) return h; }
+      if (N) {
+        for (int k : gBall[c]) if (k != skip && hitBall(N->c(k), brad[k], o, d, h.t, q)) { h.t = q; h.type = 3; h.id = k; h.cap = false; }
+        for (int k : gRod[c]) if (hitCap(N->a(k), N->b(k), rrad[k], o, d, h.t, q, n)) metal(rmat[k], false, 0, 0);
+        for (int k : gDyn[c]) { Cyl y2 = dyn[k]; V p = N->d(k); y2.x = p.x; y2.y = p.y; if (hitCyl(y2, o, d, h.t, q, n, cap)) metal(y2.m, cap, p.x, p.y); }
+      } }
+    if (nx < ny) { t = nx; nx += dx; i += si; } else { t = ny; ny += dy; j += sj; }
   }
-  if (wall && t1 < best.t) { best = Hit(); best.t = t1; best.type = 0; best.n = {0, 0, 1}; }
-  if (best.type >= 0) { best.p = o + d * best.t; if (best.type == 3) best.n = (best.p - bl->c(best.id)) * (1 / brad[best.id]); }
-  return best;
-}
-
-// ---------- 재질 ----------
-// 빨강, 파랑, 황토, 초록, 먹색
-static const V PAINT[5] = {{0.66f, 0.040f, 0.022f}, {0.018f, 0.100f, 0.45f}, {0.80f, 0.36f, 0.035f}, {0.045f, 0.24f, 0.13f}, {0.035f, 0.030f, 0.028f}};
-// 공이 벽에 남기는 자취 (프레임마다 갱신)
-static const int PW = 1200, PH = 2000; static const float PS = 100.f; static vector<float> ink; static bool hasInk = false;
-struct Stroke { float t, x0, y0, x1, y1, w; int c; }; static vector<Stroke> strokes; static float inkDecay = 0;
-static vector<float> plaster; static const int PT = 1024; // 벽 미장 질감 (반복 타일 8유닛)
-static float plasterAt(float x, float y) {
-  float u = x * (PT / 8.f), v = y * (PT / 8.f); int i = (int)floorf(u), j = (int)floorf(v); float fx = u - i, fy = v - j;
-  auto g = [&](int a, int b) { return plaster[(b & (PT - 1)) * PT + (a & (PT - 1))]; };
-  return mixf(mixf(g(i, j), g(i + 1, j), fx), mixf(g(i, j + 1), g(i + 1, j + 1), fx), fy);
-}
-static V wallAlbedo(V p, bool detail) {
-  V a{0.665f, 0.600f, 0.520f}; // 따뜻한 회백색 석고
-  if (!detail) return a;
-  a = a * (0.965f + 0.07f * plasterAt(p.x, p.y));
-  for (const Decal* dp : live) {
-    const Decal& d = *dp; float u = (p.x - d.x0) / d.ww, v = (d.y0 - p.y) / d.hh;
-    if (u <= 0 || v <= 0 || u >= 1 || v >= 1) continue;
-    float fx = u * d.w - 0.5f, fy = v * d.h - 0.5f; int i = (int)floorf(fx), j = (int)floorf(fy); fx -= i; fy -= j;
-    float c[4] = {0, 0, 0, 0};
-    for (int q = 0; q < 4; q++) {
-      int ii = clamp(i + (q & 1), 0, d.w - 1), jj = clamp(j + (q >> 1), 0, d.h - 1); float w = ((q & 1) ? fx : 1 - fx) * ((q >> 1) ? fy : 1 - fy);
-      const float* s4 = &d.px[(jj * d.w + ii) * 4]; for (int k = 0; k < 4; k++) c[k] += s4[k] * w;
-    }
-    a = a * (1 - c[3] * d.a) + V{c[0], c[1], c[2]} * d.a;
-  }
-  if (hasInk) { float fx = p.x * PS + PW * 0.5f - 0.5f, fy = PH * 0.5f - p.y * PS - 0.5f; int i = (int)floorf(fx), j = (int)floorf(fy); if (i >= 0 && j >= 0 && i < PW - 1 && j < PH - 1) { fx -= i; fy -= j; float c[4]; const float* q = &ink[(j * PW + i) * 4]; for (int k = 0; k < 4; k++) c[k] = mixf(mixf(q[k], q[k + 4], fx), mixf(q[k + PW * 4], q[k + PW * 4 + 4], fx), fy); a = a * (1 - c[3]) + V{c[0], c[1], c[2]}; } }
-  return a;
-}
-static V woodAlbedo(const Box& b, V l, float& gloss) {
-  float s = (b.seed % 977) * 0.731f;
-  // 결 방향 = x. 나이테를 비스듬히 자른 단면 + 가는 섬유
-  float wob = vnoise(l.x * 0.9f + s, l.y * 2 + s, l.z * 1.6f) * 1.3f + vnoise(l.x * 2.6f, l.y * 5 + s, l.z * 5 + s) * 0.22f;
-  float r = (l.z + 0.6f * l.y) * 5.2f + l.x * 0.35f + wob * 1.7f + s;
-  float ring = r - floorf(r); ring = ring < 0.8f ? ring / 0.8f : (1 - ring) / 0.2f; ring = ring * ring;
-  float fib = vnoise(l.x * 5 + s, l.y * 70, l.z * 70 + s) * 0.6f + vnoise(l.x * 14, l.y * 150 + s, l.z * 150) * 0.4f;
-  V c = mix(V{0.70f, 0.475f, 0.275f}, V{0.50f, 0.285f, 0.140f}, clampf(ring * 0.75f + (fib - 0.5f) * 0.45f, 0, 1));
-  c = c * (0.88f + 0.24f * h3(b.seed, 7, 1)); // 바마다 조금씩 다른 나무
-  gloss = 0.75f + 0.5f * fib;
-  // 공이 지나간 만큼 색이 칠해진다. 결은 비쳐 보인다
-  const Ribbon& rb = ribs[b.rib];
-  if (rb.color >= 0 && rb.fill > 0) { float k = 1 - smooth(rb.fill - 0.05f, rb.fill + 0.02f, l.x + (vnoise(l.x * 9 + s, l.y * 9, l.z * 9) - 0.5f) * 0.12f); if (k > 0) c = mix(c, PAINT[rb.color] * (0.80f + 0.34f * (1 - ring) + (fib - 0.5f) * 0.35f), k * 0.96f); }
-  return c;
-}
-
-// ---------- 라이트맵 ----------
-static const float WR = 20.f; // 벽 텍셀/유닛
-static int WW, WHH; static vector<V> wAmb; static vector<float> wKey;
-static void wallLight(float x, float y, V& a, float& k) {
-  float fx = clampf((x + XR) * WR - 0.5f, 0, WW - 1.01f), fy = clampf((TOP - y) * WR - 0.5f, 0, WHH - 1.01f);
-  int i = (int)fx, j = (int)fy; fx -= i; fy -= j; int q = j * WW + i;
-  a = mix(mix(wAmb[q], wAmb[q + 1], fx), mix(wAmb[q + WW], wAmb[q + WW + 1], fx), fy);
-  k = mixf(mixf(wKey[q], wKey[q + 1], fx), mixf(wKey[q + WW], wKey[q + WW + 1], fx), fy);
-}
-static void faceLight(const Box& b, int f, V l, V& a, float& k) {
-  const Ribbon& rb = ribs[b.rib]; const Face& F = rb.f[f]; float u, v;
-  if (f == 3) { u = (l.x > rb.L * 0.5f ? 0.5f : 0.f) + (l.z / b.hd * 0.5f + 0.5f) * 0.5f; v = l.y / b.hh * 0.5f + 0.5f; }
-  else { u = l.x / rb.L; v = (f == 2 ? l.y / b.hh : l.z / b.hd) * 0.5f + 0.5f; }
-  float fx = clampf(u * F.nu - 0.5f, 0, F.nu - 1.001f), fy = clampf(v * F.nv - 0.5f, 0, F.nv - 1.001f);
-  int i = (int)fx, j = (int)fy; fx -= i; fy -= j; int q = j * F.nu + i, r = F.nv > 1 ? F.nu : 0, s = F.nu > 1 ? 1 : 0;
-  a = mix(mix(F.amb[q], F.amb[q + s], fx), mix(F.amb[q + r], F.amb[q + r + s], fx), fy);
-  k = mixf(mixf(F.key[q], F.key[q + s], fx), mixf(F.key[q + r], F.key[q + r + s], fx), fy);
-}
-static bool baked = false;
-static V bounceOf(const Hit& h) { // 굽는 동안 다른 면에 맞은 광선이 가져오는 빛
-  if (h.type == 0) { V a = wallAlbedo(h.p, false); if (!baked) return a * 0.75f; V e; float k; wallLight(h.p.x, h.p.y, e, k); return a * ((e + V{1, 0.95f, 0.88f} * k) * (1 / PI)); }
-  if (h.type == 1) { const Box& b = boxes[h.id]; V a = b.kind == WOOD ? V{0.6f, 0.4f, 0.22f} : b.kind == BRASS ? V{0.6f, 0.42f, 0.2f} : V{0.6f, 0.58f, 0.55f};
-    if (!baked) return a * 0.5f; V e; float k; faceLight(b, h.face, h.l, e, k); return a * ((e + V{1, 0.95f, 0.88f} * k) * (1 / PI)); }
-  return {0.25f, 0.18f, 0.09f};
-}
-static void gather(V p, V n, int N, int NK, uint32_t seed, V& amb, float& key) {
-  Rng r{hashi(seed)}; V u = norm(fabsf(n.x) > 0.7f ? cross(n, {0, 1, 0}) : cross(n, {1, 0, 0})), v = cross(n, u);
-  amb = {0, 0, 0}; float o1 = r.f(), o2 = r.f();
-  for (int i = 0; i < N; i++) {
-    float a = (i + o1) / N, b = i * 0.61803399f + o2; b -= floorf(b); float s = sqrtf(a), ph = 2 * PI * b;
-    V d = norm(u * (s * cosf(ph)) + v * (s * sinf(ph)) + n * sqrtf(max(0.f, 1 - a)));
-    Hit h = trace(p + n * 0.004f, d, nullptr, -1);
-    amb = amb + (h.type < 0 ? envLight(d, false, 0.3f) : bounceOf(h));
-  }
-  amb = amb * (PI / N); key = 0; float c = dot(n, KEY);
-  if (c > 0) { int ok = 0; for (int i = 0; i < NK; i++) { float a = sqrtf((i + o2) / NK) * KEY_ANG, ph = i * 2.3999632f + o1 * 6.28f; V d = norm(KEY + KU * (a * cosf(ph)) + KV2 * (a * sinf(ph))); if (trace(p + n * 0.004f, d, nullptr, -1, true).type < 0) ok++; } key = c * KEY_E * ok / NK; }
+  if (d.z < -1e-6f && t1 < h.t) { h = Hit(); h.t = t1; h.type = 0; h.n = {0, 0, 1}; }
+  if (h.type >= 0) { h.p = o + d * h.t; if (h.type == 3) h.n = norm(h.p - N->c(h.id)); }
+  return h;
 }
 static void parallel(int n, int grain, const function<void(int)>& fn) {
   int nt = max(1u, thread::hardware_concurrency()); atomic<int> next{0}; vector<thread> th;
   for (int k = 0; k < nt; k++) th.emplace_back([&] { for (;;) { int a = next.fetch_add(grain); if (a >= n) break; for (int i = a; i < min(n, a + grain); i++) fn(i); } });
   for (auto& t : th) t.join();
 }
-static void bake(int N, int NK) {
-  vector<V> na(wAmb.size()); vector<float> nk(wKey.size());
-  parallel(WHH, 4, [&](int j) { for (int i = 0; i < WW; i++) gather({(i + 0.5f) / WR - XR, TOP - (j + 0.5f) / WR, 0}, {0, 0, 1}, N, NK, j * WW + i, na[j * WW + i], nk[j * WW + i]); });
-  // 가벼운 5탭 블러로 굽기 노이즈 제거
-  for (int pass = 0; pass < 2; pass++) { vector<V> t = na; vector<float> tk = nk; parallel(WHH, 8, [&](int j) { for (int i = 0; i < WW; i++) { V s{0, 0, 0}; float sk = 0, w = 0; for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) { int a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= WW || b >= WHH) continue; float g = (di ? 1 : 2) * (dj ? 1 : 2); s = s + t[b * WW + a] * g; sk += tk[b * WW + a] * g; w += g; } na[j * WW + i] = s * (1 / w); nk[j * WW + i] = sk / w; } }); }
-  vector<vector<Face>> nf(ribs.size(), vector<Face>(4));
-  parallel(ribs.size() * 4, 1, [&](int qf) {
-    const int q = qf / 4, f = qf % 4; const Ribbon& rb = ribs[q]; Face F; F.nu = f == 3 ? 6 : clamp((int)(rb.L * 12), 4, 400); F.nv = f == 3 ? 2 : f == 2 ? 2 : 6; F.amb.resize(F.nu * F.nv); F.key.resize(F.nu * F.nv); int k = rb.b0;
-    for (int i = 0; i < F.nu; i++) for (int j = 0; j < F.nv; j++) {
-      float u = (i + 0.5f) / F.nu, v = ((j + 0.5f) / F.nv) * 2 - 1; V l, n; const Box* b;
-      if (f == 3) { bool pos = u > 0.5f; float w = (pos ? u - 0.5f : u) * 4 - 1; b = &boxes[pos ? rb.b1 - 1 : rb.b0]; l = {pos ? b->hl : -b->hl, v * b->hh, w * b->hd}; n = {pos ? 1.f : -1.f, 0, 0}; }
-      else { float s = u * rb.L; while (k < rb.b1 - 1 && boxes[k + 1].u0 <= s) k++; b = &boxes[k]; l = {s - b->u0 - b->hl, f == 2 ? v * b->hh : f == 0 ? b->hh : -b->hh, f == 2 ? b->hd : v * b->hd}; n = f == 2 ? V{0, 0, 1} : V{0, f == 0 ? 1.f : -1.f, 0}; }
-      V wn = {n.x * b->ca - n.y * b->sa, n.x * b->sa + n.y * b->ca, n.z}, p = V{b->cx + l.x * b->ca - l.y * b->sa, b->cy + l.x * b->sa + l.y * b->ca, b->zc + l.z} + wn * 0.01f;
-      gather(p, wn, N * 2, NK * 2, q * 4096 + f * 1024 + j * 400 + i, F.amb[j * F.nu + i], F.key[j * F.nu + i]);
-    }
-    nf[q][f] = move(F);
-  });
-  wAmb = na; wKey = nk; for (size_t q = 0; q < ribs.size(); q++) for (int f = 0; f < 4; f++) ribs[q].f[f] = move(nf[q][f]);
-  baked = true;
+
+// ---------- 월넛 벽 (장면 전체를 한 번에 그려 둔다) ----------
+static const float WT = 150.f, WX = 5.6f; static int TW, TH; static vector<uint8_t> wood; // 감마 2 로 저장
+static V walnut(float x, float y) {
+  float w = (vnoise(x * 0.35f, y * 0.10f, 1) - 0.5f) * 2.6f + (vnoise(x * 1.1f, y * 0.22f, 2) - 0.5f) * 0.75f + (vnoise(x * 3.5f, y * 0.5f, 3) - 0.5f) * 0.12f; // 세로결이 굽이치는 무늬
+  float r = (x + w) * 2.3f, f = r - floorf(r), id = h3((int)floorf(r), 5, 9); float ring = f < 0.72f ? f / 0.72f : (1 - f) / 0.28f; ring = ring * ring * (0.45f + 0.55f * id);
+  float band = vnoise((x + w) * 0.8f, y * 0.05f, 4), fib = vnoise((x + w * 0.25f) * 42, y * 1.6f, 5) * 0.55f + vnoise((x + w * 0.1f) * 95, y * 3.2f, 6) * 0.45f;
+  float pore = smooth(0.70f, 0.86f, vnoise((x + w * 0.12f) * 70, y * 2.4f, 7)) * smooth(0.35f, 0.7f, vnoise(x * 2.5f + w, y * 0.6f, 8));
+  V c = mix(V{0.122f, 0.055f, 0.029f}, V{0.036f, 0.0150f, 0.0086f}, clampf(ring * 0.75f + (band - 0.5f) * 0.9f + (fib - 0.5f) * 0.55f + 0.18f, 0, 1));
+  return c * (0.88f + 0.24f * fib) * (1 - 0.55f * pore);
 }
-
-// ---------- 셰이딩 ----------
-struct BallLight { V cube[6]; float key; };
-struct Frame { Sub b[9]; vector<BallLight> bl; };
-
-// 공이 드리우는 그림자/차폐 (해석적이라 노이즈 없음)
+static inline V wallTex(float x, float y) {
+  float fx = clampf((x + WX) * WT - 0.5f, 0, TW - 1.01f), fy = clampf((TOP - y) * WT - 0.5f, 0, TH - 1.01f); int i = (int)fx, j = (int)fy; fx -= i; fy -= j; const uint8_t* p = &wood[((size_t)j * TW + i) * 3]; const uint8_t* q = p + TW * 3; float o[3];
+  for (int k = 0; k < 3; k++) { float v = mixf(mixf(p[k], p[k + 3], fx), mixf(q[k], q[k + 3], fx), fy) / 255.f; o[k] = v * v; } return {o[0], o[1], o[2]};
+}
+// ---------- 굽기: 고정 장치가 벽에 드리우는 그림자(촘촘)와 은은한 주변광(성김) ----------
+static const float KR = 44.f, AR = 10.f; static int KWd, KHt, AWd, AHt; static vector<float> kmap, amap;
+static inline float bil(const vector<float>& m, int w, int h, float r, float x, float y) { float fx = clampf((x + XR) * r - 0.5f, 0, w - 1.01f), fy = clampf((TOP - y) * r - 0.5f, 0, h - 1.01f); int i = (int)fx, j = (int)fy; fx -= i; fy -= j; const float* p = &m[(size_t)j * w + i]; return mixf(mixf(p[0], p[1], fx), mixf(p[w], p[w + 1], fx), fy); }
+static V keyDir(float u, float v) { float a = sqrtf(u) * KEY_ANG, ph = 2 * PI * v; return norm(KEY + KU * (a * cosf(ph)) + KW * (a * sinf(ph))); }
+static void bake(int nk, int na) {
+  KWd = 2 * XR * KR; KHt = (TOP - BOT) * KR; kmap.assign((size_t)KWd * KHt, 1); AWd = 2 * XR * AR; AHt = (TOP - BOT) * AR; amap.assign((size_t)AWd * AHt, 1);
+  parallel(KHt, 8, [&](int j) { for (int i = 0; i < KWd; i++) { float x = (i + 0.5f) / KR - XR, y = TOP - (j + 0.5f) / KR; if (fabsf(x) > WX) continue; Rng r{hashi(j * KWd + i)}; float o = r.f(); int ok = 0; for (int k = 0; k < nk; k++) { float v = k * 0.61803399f + o; if (trace({x, y, 0.001f}, keyDir((k + 0.5f) / nk, v - floorf(v)), nullptr, -1, true).type < 0) ok++; } kmap[(size_t)j * KWd + i] = (float)ok / nk; } });
+  parallel(AHt, 4, [&](int j) { for (int i = 0; i < AWd; i++) { float x = (i + 0.5f) / AR - XR, y = TOP - (j + 0.5f) / AR; Rng r{hashi(j * AWd + i + 77)}; float o = r.f(), ok = 0; for (int k = 0; k < na; k++) { float s = sqrtf((k + 0.5f) / na), v = 2 * PI * (k * 0.61803399f + o); if (trace({x, y, 0.001f}, norm({s * cosf(v), s * sinf(v), sqrtf(1 - s * s) + 0.01f}), nullptr, -1, true).type < 0) ok++; } amap[(size_t)j * AWd + i] = ok / na; } });
+}
+// ---------- 구슬 ----------
+struct BallMat { V tint; bool glass; }; // 유리는 투과색, 에나멜은 표면색
+static const BallMat BM[24] = {{{0.86f, 0.020f, 0.045f}, true}, {{0.020f, 0.46f, 0.13f}, true}, {{0.83f, 0.76f, 0.62f}, false}, {{0.035f, 0.17f, 0.90f}, true}, {{1.0f, 0.42f, 0.025f}, true}, {{0.016f, 0.015f, 0.017f}, false},
+  {{0.02f, 0.62f, 0.66f}, true}, {{0.74f, 0.20f, 0.085f}, false}, {{0.52f, 0.10f, 0.62f}, true}, {{0.27f, 0.42f, 0.30f}, false}, {{0.80f, 0.82f, 0.84f}, true}, {{0.83f, 0.55f, 0.10f}, false},
+  {{0.88f, 0.30f, 0.40f}, false}, {{0.50f, 0.80f, 0.08f}, true}, {{0.030f, 0.055f, 0.20f}, false}, {{0.40f, 0.66f, 0.96f}, true}, {{0.42f, 0.41f, 0.40f}, false}, {{0.36f, 0.13f, 0.03f}, true}, {{0.015f, 0.20f, 0.19f}, false}, {{0.96f, 0.50f, 0.46f}, true}, {{0.21f, 0.035f, 0.20f}, false}, {{0.92f, 0.82f, 0.10f}, true}, {{0.26f, 0.020f, 0.022f}, false}, {{0.36f, 0.86f, 0.66f}, true}};
+static vector<uint8_t> atlas; static const int AS = 128; static int AN = 0; // 번호 메달 (가로 한 줄)
+struct Probe { V cube[6]; float key; }; struct Frame { Sub b[9]; vector<Probe> pr; };
 static inline float strip(float x) { x = clampf(x, -1, 1); return 0.5f + (x * sqrtf(max(0.f, 1 - x * x)) + asinf(x)) / PI; } // 원판에서 왼쪽 x 까지의 넓이 비율
-static inline void ballShadow(V p, V n, const Balls& B, V& amb, float& key, int skip = -1) {
-  const int cell = cellOf(p.x, p.y);
-  if (cell >= 0) for (int k : gridShade[cell]) {
-    if (k == skip) continue; V d = B.c(k) - p; const float R = brad[k]; float d2 = dot(d, d); if (d2 < 1e-6f) continue;
-    float s2 = R * R / d2;
-    if (s2 > 0.012f) { float dist = sqrtf(d2); float occ = clampf(dot(n, d) / dist * 0.9f + 0.1f, 0, 1) * min(1.f, s2) * smooth(0.012f, 0.07f, s2); amb = amb * (1 - occ * 0.92f) + PAINT[bcol[k]] * (occ * 0.9f); }
-    float c = dot(d, KEY); if (c <= 0) continue; float q = R + c * KEY_ANG * 1.1f; if (d2 - c * c > q * q) continue;
-    float dist = sqrtf(d2), a = asinf(min(1.f, R / dist)), sep = acosf(min(1.f, c / dist)); float cover = 1 - smooth(fabsf(a - KEY_ANG), a + KEY_ANG, sep); if (a < KEY_ANG) cover *= (a * a) / (KEY_ANG * KEY_ANG); key *= 1 - cover;
-  }
-  for (int k = 0; k < NR; k++) { // 막대: 광원 원판을 띠가 가리는 넓이
-    V u = B.b(k) - B.a(k), w = p - B.a(k); float uu = dot(u, u), uk = dot(u, KEY), wk = dot(w, KEY), uw = dot(u, w), den = uu - uk * uk; if (den < 1e-6f) continue;
-    float m = clampf((uw - uk * wk) / den, 0, 1); V d = B.a(k) + u * m - p; float c = dot(d, KEY); if (c <= 0.02f) continue; float s2 = dot(d, d) - c * c, R = rrad[k], q = R + c * KEY_ANG; if (s2 > q * q) continue;
-    float s = sqrtf(max(0.f, s2)) / (c * KEY_ANG), h = R / (c * KEY_ANG); key *= 1 - (strip(s + h) - strip(s - h));
-  }
-}
-static inline float fres(float c, float f0) { float m = 1 - c; float m2 = m * m; return f0 + (1 - f0) * m2 * m2 * m; }
-static const V KC = {1.0f, 0.955f, 0.885f};
-static V shadeDiffuse(const Hit& h, const Balls& B, bool detail, float* gloss = nullptr, int skip = -1) {
-  V e; float k; V a;
-  if (h.type == 0) {
-    wallLight(h.p.x, h.p.y, e, k); a = wallAlbedo(h.p, detail);
-    if (detail) { float g = plasterAt(h.p.x + 0.012f, h.p.y - 0.012f) - plasterAt(h.p.x - 0.012f, h.p.y + 0.012f); k *= clampf(1 + g * 0.55f, 0.6f, 1.4f); }
-  } else if (h.type == 1) {
-    const Box& b = boxes[h.id]; faceLight(b, h.face, h.l, e, k);
-    if (b.kind == WOOD) { float g; a = woodAlbedo(b, h.l, g); if (gloss) *gloss = g; }
-    else if (b.kind == STONE) a = V{0.62f, 0.60f, 0.57f} * (0.95f + 0.1f * vnoise(h.p.x * 40, h.p.y * 40, h.p.z * 40));
-    else a = {0.10f, 0.07f, 0.03f};
-  } else if (h.type == 4) { e = V{1.5f, 1.4f, 1.3f}; k = KEY_E * max(0.f, dot(h.n, KEY)); { int m = rkind[h.id]; a = m >= 10 ? PAINT[m - 10] : m == 2 ? V{0.60f, 0.40f, 0.22f} : m == 1 ? V{0.10f, 0.07f, 0.03f} : V{0.10f, 0.085f, 0.07f}; } return a * ((e + KC * k) * (1 / PI)); }
-  else { V w; float kk; wallLight(h.p.x, h.p.y, w, kk); e = w * 0.8f; k = kk * max(0.f, dot(h.n, KEY)); a = {0.10f, 0.07f, 0.03f}; }
-  ballShadow(h.p, h.n, B, e, k, skip);
-  return a * ((e + KC * k) * (1 / PI));
-}
-static V ballColor(V n, float ang, int color) {
-  // 도장한 나무공: 팀 색 + 크림색 띠 (구르는 게 보이도록)
-  float c = cosf(ang), s = sinf(ang); V l = {n.x * c + n.y * s, -n.x * s + n.y * c, n.z};
-  float d = fabsf(dot(l, norm({0.25f, 1.0f, 0.18f}))); float k = 1 - smooth(0.13f, 0.155f, d);
-  return mix(PAINT[color], V{0.80f, 0.70f, 0.55f}, k);
-}
-static V shadeBallDiffuse(V p, V n, const Frame& F, const Balls& B, int id) {
-  const BallLight& L = F.bl[id]; V n2 = n * n;
-  V e = L.cube[n.x > 0 ? 0 : 1] * n2.x + L.cube[n.y > 0 ? 2 : 3] * n2.y + L.cube[n.z > 0 ? 4 : 5] * n2.z;
-  float key = KEY_E * L.key; ballShadow(p, n, B, e, key, id); // 공끼리 드리우는 그림자
-  float w = dot(n, KEY); w = clampf((w + 0.10f) / 1.10f, 0, 1);
-  return ballColor(n, B.ang(id), bcol[id]) * ((e + KC * (key * w)) * (1 / PI));
-}
-static V shadeHitSimple(const Hit& h, V d, const Frame& F, const Balls& B, float rough) {
-  if (h.type < 0) return envLight(d, true, rough);
-  if (h.type == 3) return shadeBallDiffuse(h.p, h.n, F, B, h.id);
-  if (h.type == 2 || (h.type == 4 && rkind[h.id] == 1) || (h.type == 1 && boxes[h.id].kind == BRASS)) { V r = d - h.n * (2 * dot(d, h.n)); return envLight(r, true, 0.3f) * V{0.86f, 0.60f, 0.28f} * 0.7f; }
-  return shadeDiffuse(h, B, false);
-}
-static V radiance(V o, V d, const Frame& F, const Balls& B, Rng& rng, int& cls, bool wallOnly) {
-  Hit h;
-  if (wallOnly) { h.type = 0; h.t = -o.z / d.z; h.p = o + d * h.t; h.n = {0, 0, 1}; }
-  else h = trace(o, d, &B, -1);
-  cls = h.type;
-  if (h.type < 0) return {0.6f, 0.58f, 0.55f};
-  if (h.type == 0) return shadeDiffuse(h, B, true);
-  float c = max(0.f, -dot(d, h.n));
-  auto refl = [&](float rough) {
-    V r = d - h.n * (2 * dot(d, h.n));
-    if (rough > 0) r = norm(r + V{rng.f() - 0.5f, rng.f() - 0.5f, rng.f() - 0.5f} * (rough * 1.2f));
-    Hit g = trace(h.p + h.n * 0.003f, r, &B, h.type == 3 ? h.id : -1);
-    return shadeHitSimple(g, r, F, B, rough);
-  };
-  if (h.type == 3) { float f = fres(c, 0.045f); return shadeBallDiffuse(h.p, h.n, F, B, h.id) * (1 - f) + refl(0) * f; }
-  if (h.type == 4 && rkind[h.id] != 1) return shadeDiffuse(h, B, true);
-  if (h.type == 1 && boxes[h.id].kind == WOOD) {
-    const Box& b = boxes[h.id];
-    float gl = 1; V dif = shadeDiffuse(h, B, true, &gl);
-    bool lac = ribs[b.rib].color >= 0 && ribs[b.rib].fill > h.l.x;
-    float f = fres(c, 0.04f) * (lac ? 1.0f : 0.55f * gl);
-    return dif * (1 - f) + refl(lac ? 0.05f : 0.22f) * f;
-  }
-  if (h.type == 1 && boxes[h.id].kind == STONE) return shadeDiffuse(h, B, true);
-  // 황동: 브러시드 새틴
-  V e{1, 1, 1}; float k = 0; if (h.type == 4) { e = {1.9f, 1.8f, 1.7f}; k = KEY_E * max(0.f, dot(h.n, KEY)); } else if (h.type == 1) faceLight(boxes[h.id], h.face, h.l, e, k); else wallLight(h.p.x, h.p.y, e, k);
-  ballShadow(h.p, h.n, B, e, k);
-  float ao = clampf((e.y + 0.3f) / 2.2f, 0.25f, 1); float f = fres(c, 0);
-  return refl(0.10f) * mix(V{0.84f, 0.585f, 0.265f}, V{1, 1, 1}, f) * ao + V{0.10f, 0.068f, 0.028f} * ((e + KC * k) * (1 / PI));
-}
 
+// 움직이는 물체의 그림자 (해석적이라 노이즈가 없다). 유리구슬은 색이 비치고 가운데가 밝게 모인다
+static void shadow(V p, V n, const Now& N, V& amb, V& key, int skip = -1) {
+  const int cell = cellOf(p.x, p.y); if (cell < 0) return;
+  for (int e : gShade[cell]) {
+    if (e == skip) continue; const bool ball = e < NB; V c; float R; if (ball) { c = N.c(e); R = brad[e]; } else { const Cyl& y = dyn[e - NB]; c = N.d(e - NB); c.z = (y.z0 + y.z1) / 2; R = y.r; }
+    V d = c - p; float d2 = dot(d, d); if (d2 < 1e-6f) continue; float s2 = R * R / d2;
+    if (s2 > 0.02f) { float occ = clampf(dot(n, d) / sqrtf(d2) * 0.9f + 0.1f, 0, 1) * min(1.f, s2) * smooth(0.02f, 0.1f, s2); amb = amb * (1 - occ * 0.85f); }
+    float k = dot(d, KEY); if (k <= 0) continue; float q = R + k * KEY_ANG * 1.1f; if (d2 - k * k > q * q) continue;
+    float dist = sqrtf(d2), a = asinf(min(1.f, R / dist)), sep = acosf(min(1.f, k / dist)), cov = 1 - smooth(fabsf(a - KEY_ANG), a + KEY_ANG, sep); if (a < KEY_ANG) cov *= (a * a) / (KEY_ANG * KEY_ANG);
+    V thru{0, 0, 0}; if (ball && BM[bmat[e]].glass) { float u = sqrtf(max(0.f, d2 - k * k)) / R; thru = BM[bmat[e]].tint * (0.10f + 1.5f * expf(-u * u * 7)); } key = key * (V{1, 1, 1} * (1 - cov) + thru * cov);
+  }
+  for (int k : gRod[cell]) { V u = N.b(k) - N.a(k), w = p - N.a(k); float uu = dot(u, u), uk = dot(u, KEY), wk = dot(w, KEY), uw = dot(u, w), den = uu - uk * uk; if (den < 1e-6f) continue;
+    float m = clampf((uw - uk * wk) / den, 0, 1); V d = N.a(k) + u * m - p; float c = dot(d, KEY); if (c <= 0.02f) continue; float s2 = dot(d, d) - c * c, R = rrad[k], q = R + c * KEY_ANG; if (s2 > q * q) continue; float s = sqrtf(max(0.f, s2)) / (c * KEY_ANG), h = R / (c * KEY_ANG); key = key * (1 - (strip(s + h) - strip(s - h))); }
+}
+static inline float fres(float c, float f0) { float m = 1 - c, m2 = m * m; return f0 + (1 - f0) * m2 * m2 * m; }
+static V shadeWall(V p, const Now* N, bool detail, int skip = -1) {
+  V a = wallTex(p.x, p.y); float g = pool(p); V amb = V{0.62f, 0.50f, 0.40f} * bil(amap, AWd, AHt, AR, p.x, p.y), key = KC * (KEY_E * KEY.z * bil(kmap, KWd, KHt, KR, p.x, p.y));
+  if (N) shadow(p, {0, 0, 1}, *N, amb, key, skip); 
+  V c = a * ((amb * (0.55f + 0.45f * g) + key * g) * (1 / PI));
+  if (detail) { float lum = a.x; c = c + key * (g * 0.0042f * (0.5f + 5 * lum)); } // 오일 마감의 옅은 윤기
+  return c;
+}
+static float brush(const Hit& h, V& t) { // 결 방향: 앞면은 동심원, 옆면은 축 둘레
+  if (h.cap) { float x = h.p.x - h.cx, y = h.p.y - h.cy, r = sqrtf(x * x + y * y) + 1e-5f; t = {x / r, y / r, 0}; return vnoise(r * 170, 3, 1) - 0.5f; }
+  t = {0, 0, 1}; return 0;
+}
+static V metalTint(int m) { return m == BRASS ? V{0.88f, 0.600f, 0.255f} : m == STEEL ? V{0.66f, 0.665f, 0.68f} : V{0.05f, 0.045f, 0.042f}; }
+static V shadeFar(const Hit& h, V d, const Now& N, const Frame& F, int skip); // 반사·굴절 너머
+static V medal(int id, V n, float ang, V base) { // 앞면의 번호 메달. 구슬이 구르면 같이 돈다
+  if (n.z < 0.7f || bnum[id] < 0) return base; float c = cosf(ang), s = sinf(ang), x = (n.x * c + n.y * s) / 0.52f, y = (-n.x * s + n.y * c) / 0.52f, r = sqrtf(x * x + y * y); if (r > 1) return base;
+  float u = (x * 0.5f + 0.5f) * AS - 0.5f, v = (0.5f - y * 0.5f) * AS - 0.5f; int i = clamp((int)floorf(u), 0, AS - 2), j = clamp((int)floorf(v), 0, AS - 2); u = clampf(u - i, 0, 1); v = clampf(v - j, 0, 1); const int off = bnum[id] * AS; auto g = [&](int a, int b) { return atlas[(size_t)b * AS * AN + off + a] / 255.f; };
+  float ink = mixf(mixf(g(i, j), g(i + 1, j), u), mixf(g(i, j + 1), g(i + 1, j + 1), u), v); V m = mix(V{0.80f, 0.73f, 0.60f}, V{0.018f, 0.014f, 0.012f}, ink); return mix(m, base, smooth(0.93f, 0.99f, r));
+}
+static V ballBody(V p, V n, const Now& N, const Frame& F, int id, V alb) {
+  const Probe& L = F.pr[id]; V n2 = n * n, e = L.cube[n.x > 0 ? 0 : 1] * n2.x + L.cube[n.y > 0 ? 2 : 3] * n2.y + L.cube[n.z > 0 ? 4 : 5] * n2.z, key = KC * (KEY_E * L.key * pool(p)); shadow(p, n, N, e, key, id);
+  return alb * ((e + key * clampf((dot(n, KEY) + 0.06f) / 1.06f, 0, 1)) * (1 / PI));
+}
+static V shadeMetal(const Hit& h, V d, const Now& N, const Frame& F, Rng* rng, bool deep) {
+  V t; float b = brush(h, t); float rough = h.m == STEEL ? 0.07f : h.m == RUBBER ? 0.4f : 0.13f; V n = h.n;
+  if (rng) { n = n + V{rng->f() - 0.5f, rng->f() - 0.5f, rng->f() - 0.5f} * (rough * 0.55f) + t * ((rng->f() - 0.5f) * (h.cap ? 0.55f : 0.16f) + b * 0.10f); n = norm(n); }
+  V r = d - n * (2 * dot(d, n)); if (dot(r, h.n) < 0) r = r - h.n * (2 * dot(r, h.n)); r = norm(r);
+  V amb{1, 1, 1}, key{1, 1, 1}; shadow(h.p, h.n, N, amb, key); float g = 0.45f + 0.55f * pool(h.p); V c;
+  if (deep) { Hit q = trace(h.p + h.n * 0.003f, r, &N, -1); c = q.type < 0 ? envLight(r, true, rough) * g : shadeFar(q, r, N, F, -1); } else c = envLight(r, true, 0.3f) * g;
+  V tint = metalTint(h.m); float f = fres(max(0.f, -dot(d, h.n)), 0); c = c * mix(tint, V{1, 1, 1}, f * 0.8f) * (0.35f + 0.65f * amb.x);
+  float lit = 1; if (deep) lit = trace(h.p + h.n * 0.004f, keyDir(rng ? rng->f() : 0.3f, rng ? rng->f() : 0.2f), nullptr, -1, true).type < 0 ? 1 : 0; // 넓게 퍼지는 새틴 광
+  float w = max(0.f, dot(h.n, KEY)); return c + tint * KC * key * (KEY_E * lit * pool(h.p) * (0.045f * w + (h.m == RUBBER ? 0.f : 0.16f) * powf(max(0.f, dot(norm(KEY - d), h.n)), 22)));
+}
+static V shadeFar(const Hit& h, V d, const Now& N, const Frame& F, int skip) {
+  if (h.type < 0) return envLight(d, true, 0.05f); if (h.type == 0) return shadeWall(h.p, &N, false, skip); if (h.type == 1) return shadeMetal(h, d, N, F, nullptr, false);
+  const BallMat& m = BM[bmat[h.id]]; return ballBody(h.p, h.n, N, F, h.id, medal(h.id, h.n, N.ang(h.id), m.glass ? m.tint * 0.35f : m.tint));
+}
+static V radiance(V o, V d, const Frame& F, const Now& N, Rng& rng, int& cls, bool wallOnly) {
+  Hit h; if (wallOnly) { h.type = 0; h.t = -o.z / d.z; h.p = o + d * h.t; } else h = trace(o, d, &N, -1);
+  cls = h.type; if (h.type < 0) return {0, 0, 0}; if (h.type == 0) return shadeWall(h.p, &N, true); if (h.type == 1) return shadeMetal(h, d, N, F, &rng, true);
+  const int id = h.id; const BallMat& m = BM[bmat[id]]; const float c = max(0.f, -dot(d, h.n)), f = fres(c, m.glass ? 0.045f : 0.05f); V r = norm(d - h.n * (2 * dot(d, h.n))); Hit q = trace(h.p + h.n * 0.003f, r, &N, id); V refl = q.type < 0 ? envLight(r, true, 0) * (0.5f + 0.5f * pool(h.p)) : shadeFar(q, r, N, F, -1), body;
+  V md = medal(id, h.n, N.ang(id), {-1, 0, 0});
+  if (md.x >= 0 || !m.glass) body = ballBody(h.p, h.n, N, F, id, md.x >= 0 ? md : m.tint);
+  else { // 유리: 들어가며 한 번, 나오며 한 번 꺾인다
+    const float eta = 1 / 1.5f; float k = 1 - eta * eta * (1 - c * c); V in = norm(d * eta + h.n * (eta * c - sqrtf(max(0.f, k)))); float len = -2 * dot(in, h.n) * brad[id]; V p2 = h.p + in * len, n2 = (N.c(id) - p2) * (1 / brad[id]); float c2 = -dot(in, n2), k2 = 1 - 2.25f * (1 - c2 * c2);
+    V out = k2 > 0 ? norm(in * 1.5f + n2 * (1.5f * c2 - sqrtf(k2))) : in - n2 * (2 * dot(in, n2)); Hit g = trace(p2 - n2 * 0.003f, out, &N, id); V back = g.type < 0 ? envLight(out, true, 0.05f) * 0.6f : shadeFar(g, out, N, F, id);
+    float u = len / (2 * brad[id]); V T = {powf(m.tint.x, 0.35f + u * 0.9f), powf(m.tint.y, 0.35f + u * 0.9f), powf(m.tint.z, 0.35f + u * 0.9f)};
+    const float kk = KEY_E * F.pr[id].key * pool(h.p); float foc = powf(max(0.f, dot(norm(h.n * V{1, 1, 0.55f}), norm(V{-KEY.x, -KEY.y, 0.25f}))), 3) * smooth(0.10f, 0.75f, 1 - c); // 빛이 들어온 반대쪽 안벽이 환하게 물든다
+    float rim = smooth(0.42f, 0.12f, c); V hot = mix(m.tint, V{1, 0.92f, 0.8f}, foc * 0.22f);
+    body = back * T * 0.95f + m.tint * KC * (kk * 0.012f) + hot * KC * (kk * 0.34f * foc) + m.tint * F.pr[id].cube[2] * 0.03f; body = body * (1 - 0.55f * rim * (1 - foc * 0.7f));
+  }
+  return body * (1 - f) + refl * f;
+}
 // Khronos PBR Neutral 톤매핑: 제품 사진처럼 색을 틀지 않고 밝은 곳만 눌러 준다
 static V tonemap(V c) {
   const float sc = 0.8f - 0.04f, ds = 0.15f; float x = min(c.x, min(c.y, c.z)); float off = x < 0.08f ? x - 6.25f * x * x : 0.04f; c = c - V{off, off, off};
@@ -379,102 +226,68 @@ static inline float lin(float v) { return v <= 0.04045f ? v / 12.92f : powf((v +
 static vector<uint8_t> readFile(const string& p) { ifstream f(p, ios::binary); if (!f) { cerr << "render: 파일 없음 " << p << "\n"; exit(2); } return vector<uint8_t>((istreambuf_iterator<char>(f)), {}); }
 static float fadeAt(float t, float t0, float t1, float fade) { if (t < t0 || t > t1) return 0; float a = fade > 0 ? min((t - t0) / fade, (t1 - t) / fade) : 1; return smooth(0, 1, a); }
 
+
+struct Hud { int w, h; vector<uint8_t> px; int x, y; float t0, t1, fade; };
 int main(int argc, char** argv) {
   if (argc < 2) { cerr << "render scene.txt [--scale S] [--spp N] [--from A] [--to B]\n"; return 1; }
-  float scale = 1; int spp = 10, from = 0, to = -1;
-  for (int i = 2; i + 1 < argc; i += 2) { string a = argv[i]; if (a == "--scale") scale = atof(argv[i + 1]); else if (a == "--spp") spp = atoi(argv[i + 1]); else if (a == "--from") from = atoi(argv[i + 1]); else if (a == "--to") to = atoi(argv[i + 1]); }
-  KU = norm(cross({0, 1, 0}, KEY)); KV2 = cross(KEY, KU);
-  string dir = argv[1]; dir = dir.substr(0, dir.find_last_of('/') + 1);
-  ifstream in(argv[1]); if (!in) { cerr << "scene 파일을 열 수 없음\n"; return 2; }
-  string tok; int nb = 0;
+  float scale = 1; int spp = 10, from = 0, to = -1; for (int i = 2; i + 1 < argc; i += 2) { string a = argv[i]; if (a == "--scale") scale = atof(argv[i + 1]); else if (a == "--spp") spp = atoi(argv[i + 1]); else if (a == "--from") from = atoi(argv[i + 1]); else if (a == "--to") to = atoi(argv[i + 1]); }
+  KU = norm(cross({0, 1, 0}, KEY)); KW = cross(KEY, KU); string dir = argv[1]; dir = dir.substr(0, dir.find_last_of('/') + 1); ifstream in(argv[1]); if (!in) { cerr << "scene 파일을 열 수 없음\n"; return 2; }
+  struct Print { string f; int w, h; float x, y, ww; }; vector<Print> prints; vector<Hud> huds; string tok;
+  auto floats = [&](const string& f, vector<float>& v, size_t n) { auto r = readFile(dir + f); if (r.size() != n * 4) { cerr << f << " 크기 불일치\n"; exit(2); } v.resize(n); memcpy(v.data(), r.data(), n * 4); };
   while (in >> tok) {
-    if (tok == "video") in >> W >> H >> FPSV >> FR >> SUB;
-    else if (tok == "view") in >> VX >> LIFT >> ZP >> ZTOP;
-    else if (tok == "ribbon") { // 점열을 두께 있는 나무 띠로
-      Ribbon rb; int n, seed; float hh, zc, hd; in >> n >> hh >> zc >> hd >> rb.color >> seed; vector<float> px(n), py(n); for (int i = 0; i < n; i++) in >> px[i] >> py[i]; rb.b0 = boxes.size(); rb.L = 0;
-      auto ang = [&](int i) { return atan2f(py[i + 1] - py[i], px[i + 1] - px[i]); };
-      for (int i = 0; i + 1 < n; i++) { Box b; float dx = px[i + 1] - px[i], dy = py[i + 1] - py[i]; b.tilt = ang(i); b.hl = 0.5f * sqrtf(dx * dx + dy * dy); b.cx = (px[i] + px[i + 1]) / 2; b.cy = (py[i] + py[i + 1]) / 2; b.hh = hh; b.zc = zc; b.hd = hd; b.kind = WOOD; b.color = -1; b.seed = seed; b.ca = cosf(b.tilt); b.sa = sinf(b.tilt); b.rib = ribs.size(); b.u0 = rb.L; b.na = i ? (ang(i - 1) - b.tilt) / 2 : 0; b.nb = i + 2 < n ? (ang(i + 1) - b.tilt) / 2 : 0; b.e0 = !i; b.e1 = i + 2 == n; rb.L += 2 * b.hl; boxes.push_back(b); nb++; }
-      rb.b1 = boxes.size(); ribs.push_back(move(rb)); }
-    else if (tok == "ball") { float r; int c; in >> r >> c; brad.push_back(r); bcol.push_back(c); NB++; }
-    else if (tok == "rod") { float r; int k; in >> r >> k; rrad.push_back(r); rkind.push_back(k); NR++; }
-    else if (tok == "ink") { string f; in >> f >> inkDecay; auto r = readFile(dir + f); strokes.resize(r.size() / 28); vector<float> v(r.size() / 4); memcpy(v.data(), r.data(), r.size()); for (size_t i = 0; i < strokes.size(); i++) { const float* q = &v[i * 7]; strokes[i] = {q[0], q[1], q[2], q[3], q[4], q[5], (int)q[6]}; } hasInk = true; ink.assign(PW * PH * 4, 0); }
-    else if (tok == "peg") { Peg p; in >> p.x >> p.y >> p.r >> p.z1; pegs.push_back(p); }
-    else if (tok == "decal") { Decal d; string f; in >> f >> d.w >> d.h >> d.x0 >> d.y0 >> d.ww >> d.hh >> d.t0 >> d.t1 >> d.fade; auto r = readFile(dir + f); if ((int)r.size() != d.w * d.h * 4) { cerr << "decal 크기 불일치 " << f << "\n"; return 2; } d.px.resize(r.size()); for (size_t i = 0; i < r.size(); i += 4) { float a = r[i + 3] / 255.f; for (int k = 0; k < 3; k++) d.px[i + k] = a > 0 ? lin(min(1.f, r[i + k] / 255.f / a)) * a : 0; d.px[i + 3] = a; } decals.push_back(move(d)); }
-    else if (tok == "tracks") { string f; in >> f; auto r = readFile(dir + f); size_t n = (size_t)FR * (ribs.size() + (SUB + 1) * (NB * 4 + NR * 6)); if (r.size() != n * 4 || SUB > 8) { cerr << "tracks 크기 불일치\n"; return 2; } track.resize(n); memcpy(track.data(), r.data(), n * 4); }
+    if (tok == "video") in >> W >> H >> FPSV >> FR >> SUB; else if (tok == "bounds") in >> TOP >> BOT;
+    else if (tok == "tube") { int n, m; float r; in >> n >> r >> m; V a; in >> a.x >> a.y >> a.z; for (int i = 1; i < n; i++) { V b; in >> b.x >> b.y >> b.z; caps.push_back({a, b, r, m}); a = b; } }
+    else if (tok == "cyl") { Cyl c; in >> c.x >> c.y >> c.r >> c.z0 >> c.z1 >> c.m; cyls.push_back(c); }
+    else if (tok == "ball") { float r; int m, n; in >> r >> m >> n; brad.push_back(r); bmat.push_back(m); bnum.push_back(n); NB++; }
+    else if (tok == "rod") { float r; int m; in >> r >> m; rrad.push_back(r); rmat.push_back(m); NR++; }
+    else if (tok == "disc") { Cyl c{}; in >> c.r >> c.z0 >> c.z1 >> c.m; dyn.push_back(c); ND++; }
+    else if (tok == "atlas") { string f; in >> f >> AN; atlas = readFile(dir + f); if ((int)atlas.size() != AN * AS * AS) { cerr << "atlas 크기 불일치\n"; return 2; } }
+    else if (tok == "print") { Print p; in >> p.f >> p.w >> p.h >> p.x >> p.y >> p.ww; prints.push_back(p); }
+    else if (tok == "hud") { Hud d; string f; in >> f >> d.w >> d.h >> d.x >> d.y >> d.t0 >> d.t1 >> d.fade; d.px = readFile(dir + f); if ((int)d.px.size() != d.w * d.h * 4) { cerr << "hud 크기 불일치\n"; return 2; } huds.push_back(move(d)); }
+    else if (tok == "camera") { string f; in >> f; floats(f, cam, FR * 3); } else if (tok == "tracks") { string f; in >> f; floats(f, track, (size_t)FR * (SUB + 1) * (NB * 3 + NR * 6 + ND * 2)); }
     else { cerr << "알 수 없는 토큰 " << tok << "\n"; return 2; }
   }
-  if (to < 0 || to > FR) to = FR;
-  TOP = 11.5f; BOT = -11.5f;
-  GX = (int)(2 * XR / CELL); GY = (int)ceilf((TOP - BOT) / CELL); gridB.resize(GX * GY); gridBall.resize(GX * GY); gridShade.resize(GX * GY); gridP.resize(GX * GY);
+  if (SUB > 8) return 2; if (to < 0 || to > FR) to = FR; GX = 2 * XR / CELL; GY = ceilf((TOP - BOT) / CELL); for (auto* g : {&gCap, &gCyl, &gBall, &gRod, &gDyn, &gShade}) g->resize(GX * GY);
   auto put = [&](vector<vector<int>>& g, int id, float x0, float x1, float y0, float y1) { for (int j = max(0, (int)floorf((TOP - y1) / CELL)); j <= min(GY - 1, (int)floorf((TOP - y0) / CELL)); j++) for (int i = max(0, (int)floorf((x0 + XR) / CELL)); i <= min(GX - 1, (int)floorf((x1 + XR) / CELL)); i++) g[j * GX + i].push_back(id); };
-  for (int i = 0; i < nb; i++) { Box& b = boxes[i]; float ex = b.hl * fabsf(b.ca) + b.hh * fabsf(b.sa) + 0.07f, ey = b.hl * fabsf(b.sa) + b.hh * fabsf(b.ca) + 0.07f; put(gridB, i, b.cx - ex, b.cx + ex, b.cy - ey, b.cy + ey); }
-  for (int i = 0; i < (int)pegs.size(); i++) { Peg& p = pegs[i]; put(gridP, i, p.x - p.r, p.x + p.r, p.y - p.r, p.y + p.r); }
-  plaster.resize(PT * PT);
-  parallel(PT, 16, [&](int j) { for (int i = 0; i < PT; i++) { auto n = [&](float f, int per, int s) { // 이어 붙는 노이즈
-        float x = i * f, y = j * f; int ix = (int)floorf(x), iy = (int)floorf(y); float fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-        return mixf(mixf(h3(ix % per, iy % per, s), h3((ix + 1) % per, iy % per, s), fx), mixf(h3(ix % per, (iy + 1) % per, s), h3((ix + 1) % per, (iy + 1) % per, s), fx), fy); };
-      plaster[j * PT + i] = 0.34f * n(8.f / PT, 8, 1) + 0.24f * n(32.f / PT, 32, 2) + 0.22f * n(128.f / PT, 128, 3) + 0.20f * n(512.f / PT, 512, 4); } });
-  WW = (int)(2 * XR * WR); WHH = (int)((TOP - BOT) * WR); wAmb.assign(WW * WHH, {0, 0, 0}); wKey.assign(WW * WHH, 0);
-  bool lite = scale < 0.75f;
-  bake(16, 4); bake(lite ? 40 : 72, lite ? 16 : 32);
-  cerr << "  조명 굽기 완료 (바 " << nb << "개)\n";
-
-  const int w = (int)(W * scale), h = (int)(H * scale); vector<uint8_t> out(w * h * 3);
-  const float D = 30.f; // 건축 사진처럼 시프트 렌즈: 수직선은 곧고 바의 윗면이 보인다
-  const size_t FS = ribs.size() + (SUB + 1) * (NB * 4 + NR * 6); size_t sk = 0; 
-  auto draw = [&](float t) {
-    while (sk < strokes.size() && strokes[sk].t <= t) { const Stroke& s = strokes[sk++]; float ax = s.x0 * PS + PW * 0.5f, ay = PH * 0.5f - s.y0 * PS, bx = s.x1 * PS + PW * 0.5f, by = PH * 0.5f - s.y1 * PS, w = s.w * PS;
-      for (int j = max(0, (int)(min(ay, by) - w - 1)); j <= min(PH - 1, (int)(max(ay, by) + w + 2)); j++) for (int i = max(0, (int)(min(ax, bx) - w - 1)); i <= min(PW - 1, (int)(max(ax, bx) + w + 2)); i++) {
-        float px = i + 0.5f - ax, py = j + 0.5f - ay, dx = bx - ax, dy = by - ay, m = clampf((px * dx + py * dy) / max(1e-6f, dx * dx + dy * dy), 0, 1), q = hypotf(px - m * dx, py - m * dy), a = clampf(w + 0.5f - q, 0, 1); if (a <= 0) continue;
-        float* c = &ink[(j * PW + i) * 4]; const V T = PAINT[s.c]; const float C[4] = {T.x, T.y, T.z, 1}; for (int k = 0; k < 4; k++) c[k] = c[k] * (1 - a) + C[k] * a; } } };
-  if (hasInk) for (int f = 0; f < from; f++) { if (inkDecay > 0) { float q = expf(-1 / (FPSV * inkDecay)); for (auto& v : ink) v *= q; } draw(f / FPSV); }
+  auto putCap = [&](vector<vector<int>>& g, int id, V a, V b, float r) { int n = max(1, (int)ceilf(hypotf(b.x - a.x, b.y - a.y) / CELL)); for (int k = 0; k < n; k++) { V p = mix(a, b, (float)k / n), q = mix(a, b, (k + 1.f) / n); for (int j = max(0, (int)floorf((TOP - max(p.y, q.y) - r) / CELL)); j <= min(GY - 1, (int)floorf((TOP - min(p.y, q.y) + r) / CELL)); j++) for (int i = max(0, (int)floorf((min(p.x, q.x) - r + XR) / CELL)); i <= min(GX - 1, (int)floorf((max(p.x, q.x) + r + XR) / CELL)); i++) { auto& c = g[j * GX + i]; if (c.empty() || c.back() != id) c.push_back(id); } } };
+  for (int i = 0; i < (int)caps.size(); i++) putCap(gCap, i, caps[i].a, caps[i].b, caps[i].r + 0.002f); for (int i = 0; i < (int)cyls.size(); i++) put(gCyl, i, cyls[i].x - cyls[i].r, cyls[i].x + cyls[i].r, cyls[i].y - cyls[i].r, cyls[i].y + cyls[i].r);
+  TW = 2 * WX * WT; TH = (TOP - BOT) * WT; wood.resize((size_t)TW * TH * 3);
+  parallel(TH, 16, [&](int j) { for (int i = 0; i < TW; i++) { V c = walnut((i + 0.5f) / WT - WX, TOP - (j + 0.5f) / WT); float o[3] = {c.x, c.y, c.z}; for (int k = 0; k < 3; k++) wood[((size_t)j * TW + i) * 3 + k] = min(255.f, sqrtf(o[k]) * 255 + 0.5f); } });
+  for (auto& p : prints) { auto r = readFile(dir + p.f); if ((int)r.size() != p.w * p.h * 4) return 2; float s = p.w / (p.ww * WT); int x0 = (p.x + WX) * WT, y0 = (TOP - p.y) * WT; // 벽에 상감한 글자
+    for (int j = 0; j < p.h / s - 1; j++) for (int i = 0; i < p.w / s - 1; i++) { int x = x0 + i, y = y0 + j; if (x < 0 || y < 0 || x >= TW || y >= TH) continue; float a = 0; int n = 0; for (int b = j * s; b < min((float)p.h, (j + 1) * s); b++) for (int c = i * s; c < min((float)p.w, (i + 1) * s); c++) { a += r[(b * p.w + c) * 4 + 3]; n++; } a = n ? a / n / 255 : 0; uint8_t* q = &wood[((size_t)y * TW + x) * 3]; const float C[3] = {0.60f, 0.50f, 0.36f}; for (int k = 0; k < 3; k++) q[k] = mixf(q[k], sqrtf(C[k]) * 255, a * 0.9f); } }
+  const bool lite = scale < 0.75f; bake(lite ? 8 : 20, lite ? 24 : 64); cerr << "  조명 굽기 완료\n";
+  const int w = W * scale, h = H * scale; vector<uint8_t> out(w * h * 3); const float D = 30; const size_t FS = (SUB + 1) * (NB * 3 + NR * 6 + ND * 2);
+  static Frame F; F.pr.resize(NB); for (auto& q : F.b) { q.c.resize(NB); q.ang.resize(NB); q.a.resize(NR); q.b.resize(NR); q.d.resize(ND); }
   for (int f = from; f < to; f++) {
-    float t = f / FPSV;
-    if (hasInk) { if (inkDecay > 0) { float q = expf(-1 / (FPSV * inkDecay)); parallel(PH, 64, [&](int j) { for (int i = 0; i < PW * 4; i++) ink[j * PW * 4 + i] *= q; }); } draw(t); } static Frame F; F.bl.resize(NB); for (auto& q : F.b) { q.c.resize(NB); q.ang.resize(NB); q.a.resize(NR); q.b.resize(NR); } const float* tv = &track[f * FS]; for (auto& r : ribs) r.fill = *tv++;
-    for (int s = 0; s <= SUB; s++) { for (int k = 0; k < NB; k++, tv += 4) { F.b[s].c[k] = {tv[0], tv[1], tv[2]}; F.b[s].ang[k] = tv[3]; } for (int k = 0; k < NR; k++, tv += 6) { F.b[s].a[k] = {tv[0], tv[1], tv[2]}; F.b[s].b[k] = {tv[3], tv[4], tv[5]}; } }
-    for (auto& g : gridBall) g.clear(); for (auto& g : gridShade) g.clear();
-    for (int k = 0; k < NB; k++) { float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z = 0, R = brad[k]; for (int s = 0; s <= SUB; s++) { V c = F.b[s].c[k]; x0 = min(x0, c.x); x1 = max(x1, c.x); y0 = min(y0, c.y); y1 = max(y1, c.y); z = max(z, c.z); }
-      put(gridBall, k, x0 - R, x1 + R, y0 - R, y1 + R);
-      float ao = R * 9, sh = R + z / KEY.z * KEY_ANG * 1.3f, sx = -KEY.x / KEY.z * z, sy = -KEY.y / KEY.z * z; put(gridShade, k, min(x0 - ao, x0 + min(0.f, sx) - sh), max(x1 + ao, x1 + max(0.f, sx) + sh), min(y0 - ao, y0 + min(0.f, sy) - sh), max(y1 + ao, y1 + max(0.f, sy) + sh)); }
-    live.clear(); for (auto& d : decals) { d.a = fadeAt(t, d.t0, d.t1, d.fade); if (d.a > 0) live.push_back(&d); }
-    parallel(NB, 1, [&](int k) {
-      static const V ax[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}; V c = F.b[SUB / 2].c[k]; const Balls none{&F.b[SUB / 2], &F.b[SUB / 2], 0};
-      for (int a = 0; a < 6; a++) { V n = ax[a], u = norm(fabsf(n.x) > 0.7f ? cross(n, {0, 1, 0}) : cross(n, {1, 0, 0})), v = cross(n, u), s{0, 0, 0}; const int N = 96;
-        for (int i = 0; i < N; i++) { float r = (i + 0.5f) / N, ph = i * 2.3999632f, q = sqrtf(r); V d = norm(u * (q * cosf(ph)) + v * (q * sinf(ph)) + n * sqrtf(1 - r)); Hit g = trace(c + d * (brad[k] * 0.9f), d, nullptr, -1); s = s + (g.type < 0 ? envLight(d, false, 0.3f) : g.type == 2 ? V{0.2f, 0.15f, 0.08f} : shadeDiffuse(g, none, false, nullptr, k)); }
-        F.bl[k].cube[a] = s * (PI / N); }
-      int ok = 0; for (int i = 0; i < 32; i++) { float a = sqrtf((i + 0.5f) / 32) * (KEY_ANG + 0.05f), ph = i * 2.3999632f; V d = norm(KEY + KU * (a * cosf(ph)) + KV2 * (a * sinf(ph))); if (trace(c + d * brad[k], d, nullptr, -1, true).type < 0) ok++; } F.bl[k].key = ok / 32.f;
-    });
-    const float cx = 0, cy = 0, vw = VX, sway = 0, ps = vw / w; const V O = {cx + sway, cy + LIFT, ZP + D};
-    // 화면을 8px 타일로 나눠, 벽만 보이는 타일은 광선 추적을 건너뛴다. bit0 물체, bit1 벽 인쇄
-    const int TS = 8, tw = (w + TS - 1) / TS, thh = (h + TS - 1) / TS; vector<uint8_t> tile(tw * thh, 0);
-    auto mark = [&](float x0, float x1, float y0, float y1, float z0, float z1, int bit) {
-      float a = 1e9f, b = -1e9f, c = 1e9f, d = -1e9f;
-      for (float z : {z0, z1}) { float q = D / (O.z - z); for (float x : {x0, x1}) { float u = ((O.x + (x - O.x) * q) - cx) / ps + w * 0.5f; a = min(a, u); b = max(b, u); } for (float y : {y0, y1}) { float v = (cy - (O.y + (y - O.y) * q)) / ps + h * 0.5f; c = min(c, v); d = max(d, v); } }
-      for (int j = max(0, (int)floorf((c - 2) / TS)); j <= min(thh - 1, (int)floorf((d + 2) / TS)); j++) for (int i = max(0, (int)floorf((a - 2) / TS)); i <= min(tw - 1, (int)floorf((b + 2) / TS)); i++) tile[j * tw + i] |= bit;
-    };
-    for (auto& b : boxes) { float ex = b.hl * fabsf(b.ca) + b.hh * fabsf(b.sa) + 0.07f, ey = b.hl * fabsf(b.sa) + b.hh * fabsf(b.ca) + 0.07f; mark(b.cx - ex, b.cx + ex, b.cy - ey, b.cy + ey, b.zc - b.hd, b.zc + b.hd, 1); }
-    for (auto& p : pegs) mark(p.x - p.r, p.x + p.r, p.y - p.r, p.y + p.r, 0, p.z1, 1);
-    for (int k = 0; k < NB; k++) for (int s = 0; s < SUB; s++) { V a = F.b[s].c[k], b = F.b[s + 1].c[k]; float R = brad[k]; mark(min(a.x, b.x) - R, max(a.x, b.x) + R, min(a.y, b.y) - R, max(a.y, b.y) + R, a.z - R, a.z + R, 1); }
-    for (int k = 0; k < NR; k++) for (int q = 0; q < 40; q++) for (int s = 0; s < SUB; s += 2) { const Sub &A = F.b[s], &C = F.b[min(SUB, s + 2)]; float m0 = q / 40.f, m1 = (q + 1) / 40.f, x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f; for (V p : {mix(A.a[k], A.b[k], m0), mix(A.a[k], A.b[k], m1), mix(C.a[k], C.b[k], m0), mix(C.a[k], C.b[k], m1)}) { x0 = min(x0, p.x); x1 = max(x1, p.x); y0 = min(y0, p.y); y1 = max(y1, p.y); } float R = rrad[k], z = A.a[k].z; mark(x0 - R, x1 + R, y0 - R, y1 + R, z - R, z + R, 1); }
-    for (auto& d : decals) if (d.a > 0) mark(d.x0, d.x0 + d.ww, d.y0 - d.hh, d.y0, 0, 0, 2);
-    parallel(h, 4, [&](int y) {
-      for (int x = 0; x < w; x++) {
-        const uint8_t tl = tile[(y / TS) * tw + x / TS]; const bool wallOnly = !(tl & 1);
-        Rng rng{hashi((uint32_t)(y * w + x) * 2654435761u ^ (uint32_t)f * 97531u)}; float jx = rng.f(), jy = rng.f(), jt = rng.f(); V acc{0, 0, 0}; int n = 0, want = min(tl == 0 && !hasInk ? 3 : 5, spp); bool any = false;
-        for (; n < want; n++) {
-          float a = jx + n * 0.7548777f, b = jy + n * 0.5698403f, s = jt + n * 0.6180340f; a -= floorf(a); b -= floorf(b); s -= floorf(s);
-          float st = s * SUB; int si = min(SUB - 1, (int)st); float sf = st - si; const Balls B{&F.b[si], &F.b[si + 1], sf};
-          V P = {cx + (x + a - w * 0.5f) * ps, cy - (y + b - h * 0.5f) * ps, ZP}; int cls; V c = radiance(O, norm(P - O), F, B, rng, cls, wallOnly);
-          c = {min(c.x, 5.f), min(c.y, 5.f), min(c.z, 5.f)}; acc = acc + c;
-          if (cls != 0 && !any) { any = true; want = max(want, spp); } if (cls == 3) want = max(want, spp * 2);
-        }
+    const float t = f / FPSV; CX = cam[f * 3]; CY = cam[f * 3 + 1]; VW = cam[f * 3 + 2]; const float* v = &track[f * FS];
+    for (int s = 0; s <= SUB; s++) { Sub& q = F.b[s]; for (int k = 0; k < NB; k++, v += 3) { q.c[k] = {v[0], v[1], PLANE}; q.ang[k] = v[2]; } for (int k = 0; k < NR; k++, v += 6) { q.a[k] = {v[0], v[1], v[2]}; q.b[k] = {v[3], v[4], v[5]}; } for (int k = 0; k < ND; k++, v += 2) q.d[k] = {v[0], v[1], 0}; }
+    for (auto* g : {&gBall, &gRod, &gDyn, &gShade}) for (auto& c : *g) c.clear();
+    const float qx = -KEY.x / KEY.z, qy = -KEY.y / KEY.z; auto span = [&](auto get, float& x0, float& x1, float& y0, float& y1) { x0 = y0 = 1e9f; x1 = y1 = -1e9f; for (int s = 0; s <= SUB; s++) { V c = get(F.b[s]); x0 = min(x0, c.x); x1 = max(x1, c.x); y0 = min(y0, c.y); y1 = max(y1, c.y); } };
+    auto shade = [&](int id, float x0, float x1, float y0, float y1, float R, float z) { float a = R * 5, e = R + z * 0.12f; put(gShade, id, min(x0 - a, x0 - e), max(x1 + a, x1 + qx * z + e), min(y0 - a, y0 + qy * z - e), max(y1 + a, y1 + e)); };
+    for (int k = 0; k < NB; k++) { float a, b, c, d; span([&](const Sub& s) { return s.c[k]; }, a, b, c, d); float R = brad[k]; put(gBall, k, a - R, b + R, c - R, d + R); shade(k, a, b, c, d, R, PLANE); }
+    for (int k = 0; k < ND; k++) { float a, b, c, d; span([&](const Sub& s) { return s.d[k]; }, a, b, c, d); float R = dyn[k].r; put(gDyn, k, a - R, b + R, c - R, d + R); shade(NB + k, a, b, c, d, R, dyn[k].z1); }
+    for (int k = 0; k < NR; k++) for (int s = 0; s <= SUB; s += max(1, SUB / 2)) { V a = F.b[s].a[k], b = F.b[s].b[k]; putCap(gRod, k, a, b, rrad[k] + 0.3f); V o{qx * a.z, qy * a.z, 0}; putCap(gRod, k, a + o, b + o, rrad[k] + 0.35f); }
+    for (auto& c : gRod) if (c.size() > 1) { sort(c.begin(), c.end()); c.erase(unique(c.begin(), c.end()), c.end()); }
+    const float ps = VW / w; const V O = {CX, CY + LIFT, D}; const float yt = CY + VW * h / w * 0.5f + 1.5f, yb = CY - VW * h / w * 0.5f - 1.5f; const Now mid{&F.b[SUB / 2], &F.b[SUB / 2], 0};
+    parallel(NB, 1, [&](int k) { V c = F.b[SUB / 2].c[k]; if (c.y > yt || c.y < yb) return; static const V ax[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+      for (int a = 0; a < 6; a++) { V n = ax[a], u = norm(fabsf(n.x) > 0.7f ? cross(n, {0, 1, 0}) : cross(n, {1, 0, 0})), q = cross(n, u), s{0, 0, 0}; const int M = 48; for (int i = 0; i < M; i++) { float r = (i + 0.5f) / M, ph = i * 2.3999632f, e = sqrtf(r); V d = norm(u * (e * cosf(ph)) + q * (e * sinf(ph)) + n * sqrtf(1 - r)); Hit g = trace(c + d * (brad[k] * 0.95f), d, nullptr, -1); s = s + (g.type < 0 ? envLight(d, false, 0.3f) : g.type == 0 ? shadeWall(g.p, &mid, false, k) : metalTint(g.m) * 0.12f); } F.pr[k].cube[a] = s * (PI / M); }
+      int ok = 0; for (int i = 0; i < 24; i++) { float q = i * 0.61803399f; if (trace(c, keyDir((i + 0.5f) / 24, q - floorf(q)), nullptr, -1, true).type < 0) ok++; } F.pr[k].key = ok / 24.f; });
+    // 화면을 8px 타일로 나눠 벽만 보이는 타일은 광선 추적을 건너뛴다
+    const int TS = 8, tw = (w + TS - 1) / TS, th2 = (h + TS - 1) / TS; vector<uint8_t> tile(tw * th2, 0);
+    auto mark = [&](float x0, float x1, float y0, float y1, float z1) { float a = 1e9f, b = -1e9f, c = 1e9f, d = -1e9f; for (float z : {0.f, z1}) { float q = D / (D - z); for (float x : {x0, x1}) { float u = (O.x + (x - O.x) * q - CX) / ps + w * 0.5f; a = min(a, u); b = max(b, u); } for (float y : {y0, y1}) { float e = (CY - (O.y + (y - O.y) * q)) / ps + h * 0.5f; c = min(c, e); d = max(d, e); } }
+      for (int j = max(0, (int)floorf((c - 2) / TS)); j <= min(th2 - 1, (int)floorf((d + 2) / TS)); j++) for (int i = max(0, (int)floorf((a - 2) / TS)); i <= min(tw - 1, (int)floorf((b + 2) / TS)); i++) tile[j * tw + i] = 1; };
+    auto markCap = [&](V a, V b, float r) { if (max(a.y, b.y) < yb || min(a.y, b.y) > yt) return; int n = max(1, (int)(hypotf(b.x - a.x, b.y - a.y) / 0.25f)); for (int k = 0; k < n; k++) { V p = mix(a, b, (float)k / n), q = mix(a, b, (k + 1.f) / n); mark(min(p.x, q.x) - r, max(p.x, q.x) + r, min(p.y, q.y) - r, max(p.y, q.y) + r, max(p.z, q.z) + r); } };
+    for (auto& c : caps) markCap(c.a, c.b, c.r); for (auto& c : cyls) if (c.y > yb && c.y < yt) mark(c.x - c.r, c.x + c.r, c.y - c.r, c.y + c.r, c.z1);
+    for (int s = 0; s <= SUB; s++) { for (int k = 0; k < NB; k++) { V c = F.b[s].c[k]; mark(c.x - brad[k], c.x + brad[k], c.y - brad[k], c.y + brad[k], PLANE + brad[k]); } for (int k = 0; k < ND; k++) { V c = F.b[s].d[k]; float R = dyn[k].r; mark(c.x - R, c.x + R, c.y - R, c.y + R, dyn[k].z1); } for (int k = 0; k < NR; k++) markCap(F.b[s].a[k], F.b[s].b[k], rrad[k]); }
+    vector<const Hud*> hs; vector<float> ha; for (auto& q : huds) { float a = fadeAt(t, q.t0, q.t1, q.fade); if (a > 0) { hs.push_back(&q); ha.push_back(a); } }
+    parallel(h, 4, [&](int y) { for (int x = 0; x < w; x++) {
+        const bool wallOnly = !tile[(y / TS) * tw + x / TS]; Rng rng{hashi((uint32_t)(y * w + x) * 2654435761u ^ (uint32_t)f * 97531u)}; float jx = rng.f(), jy = rng.f(), jt = rng.f(); V acc{0, 0, 0}; int n = 0, want = wallOnly ? 3 : 5; bool any = false;
+        for (; n < want; n++) { float a = jx + n * 0.7548777f, b = jy + n * 0.5698403f, s = jt + n * 0.6180340f; a -= floorf(a); b -= floorf(b); s -= floorf(s); float st = s * SUB; int si = min(SUB - 1, (int)st); const Now N{&F.b[si], &F.b[si + 1], st - si};
+          V P = {CX + (x + a - w * 0.5f) * ps, CY - (y + b - h * 0.5f) * ps, 0}; int cls; V c = radiance(O, norm(P - O), F, N, rng, cls, wallOnly); acc = acc + V{min(c.x, 4.f), min(c.y, 4.f), min(c.z, 4.f)}; if (cls != 0 && !any) { any = true; want = spp; } }
         V c = tonemap(acc * (1.f / n)); float px[3] = {srgb(c.x), srgb(c.y), srgb(c.z)};
-        // 8비트 계단 방지 디더
-        float dt = (rng.f() + rng.f() - 1) * 0.9f / 255; uint8_t* o = &out[(y * w + x) * 3]; for (int k = 0; k < 3; k++) o[k] = (uint8_t)clampf((px[k] + dt) * 255 + 0.5f, 0, 255);
-      }
-    });
-    if (fwrite(out.data(), 1, out.size(), stdout) != out.size()) return 3;
-    if ((f - from) % 30 == 0) cerr << "\r  렌더링 " << f - from + 1 << "/" << to - from << flush;
+        for (size_t q = 0; q < hs.size(); q++) { const Hud& u = *hs[q]; float s4[4] = {0, 0, 0, 0}; const int r = max(1, (int)(1 / scale + 0.5f)); int X = x * r - u.x, Y = y * r - u.y; if (X < 0 || Y < 0 || X + r > u.w || Y + r > u.h) continue; for (int b = 0; b < r; b++) for (int a = 0; a < r; a++) { const uint8_t* s = &u.px[((Y + b) * u.w + X + a) * 4]; for (int k = 0; k < 4; k++) s4[k] += s[k] / 255.f / (r * r); } for (int k = 0; k < 3; k++) px[k] = px[k] * (1 - s4[3] * ha[q]) + s4[k] * ha[q]; }
+        float dt = (rng.f() + rng.f() - 1) * 0.9f / 255; uint8_t* o = &out[(y * w + x) * 3]; for (int k = 0; k < 3; k++) o[k] = (uint8_t)clampf((px[k] + dt) * 255 + 0.5f, 0, 255); } }); // 8비트 계단 방지 디더
+    if (fwrite(out.data(), 1, out.size(), stdout) != out.size()) return 3; if ((f - from) % 60 == 0) cerr << "  렌더링 " << f - from + 1 << "/" << to - from << "\n";
   }
-  cerr << "\r  렌더링 " << to - from << "/" << to - from << "\n"; return 0;
+  return 0;
 }

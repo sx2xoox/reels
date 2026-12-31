@@ -1,12 +1,12 @@
-// 화면 글자: 한 벌의 서체, 두 굵기. 벽에 인쇄된 데칼로만 쓴다.
+// 화면 글자: 한 벌의 서체, 두 굵기. 월넛 위에서 읽히는 아이보리로 쓴다.
 import path from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 
-export const INK = '#26211d';
+export const IVORY = '#f3e9d4';
 const B = 'Reel Sans Bold';
 const M = 'Reel Sans Medium';
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-export const text = (x, y, size, s, { fill = INK, font = B, anchor = 'start', track = 0, opacity = 1 } = {}) =>
+export const text = (x, y, size, s, { fill = IVORY, font = B, anchor = 'start', track = 0, opacity = 1 } = {}) =>
   `<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" fill="${fill}" fill-opacity="${opacity}" text-anchor="${anchor}" letter-spacing="${track * size}">${esc(s)}</text>`;
 export const FONT = { B, M };
 
