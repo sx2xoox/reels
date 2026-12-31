@@ -1,0 +1,25 @@
+{
+  "episode": 2,
+  "scenario": "one-in-thousand-clutch",
+  "candidates": 800,
+  "qualified": 12,
+  "seed": 680622683,
+  "course_seed": 59396731,
+  "batch": 800,
+  "run": 57,
+  "miracle_score": 182.7,
+  "lead_changes": 8,
+  "finish_margin_s": null,
+  "winner": 17,
+  "duration": 31.3,
+  "climax_at": 25.072,
+  "finish_at": 28.223,
+  "facts": {
+    "rims": 1,
+    "candidates": "800",
+    "count": 24,
+    "winner": 17,
+    "margin": null
+  },
+  "finished_at": "2026-12-31T06:37:34.243Z"
+}

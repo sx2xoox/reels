@@ -5,6 +5,18 @@
       "scenario": "last-second-steal",
       "seed": 2813238051,
       "finished_at": "2026-12-31T06:29:55.900Z"
+    },
+    {
+      "episode": 2,
+      "scenario": "one-in-thousand-clutch",
+      "seed": 680622683,
+      "finished_at": "2026-12-31T06:37:34.243Z"
+    },
+    {
+      "episode": 3,
+      "scenario": "edge-hang-drama",
+      "seed": 3031873863,
+      "finished_at": "2026-12-31T06:46:51.131Z"
     }
   ]
 }

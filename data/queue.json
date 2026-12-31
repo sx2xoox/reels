@@ -18,6 +18,44 @@
       "finished_at": "2026-12-31T06:29:55.900Z",
       "posted_at": null,
       "instagram_url": null
+    },
+    {
+      "id": 2,
+      "episode": 2,
+      "scenario": "one-in-thousand-clutch",
+      "seed": 680622683,
+      "candidates": 800,
+      "miracle_score": 182.7,
+      "lead_changes": 8,
+      "finish_margin_s": null,
+      "winner": 17,
+      "status": "done",
+      "video_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep002/reel.mp4",
+      "cover_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep002/cover.jpg",
+      "caption": "24 drop. 1 survives. 1 in 800 runs.\n\n24 went in. Only #17 came out.\nPicked from 800 simulated runs. Nothing is scripted.\n\n#marblerace #physics #satisfying #closecall #simulation",
+      "duration": 31.3,
+      "finished_at": "2026-12-31T06:37:34.243Z",
+      "posted_at": null,
+      "instagram_url": null
+    },
+    {
+      "id": 3,
+      "episode": 3,
+      "scenario": "edge-hang-drama",
+      "seed": 3031873863,
+      "candidates": 800,
+      "miracle_score": 201.7,
+      "lead_changes": 9,
+      "finish_margin_s": null,
+      "winner": 1,
+      "status": "done",
+      "video_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep003/reel.mp4",
+      "cover_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep003/cover.jpg",
+      "caption": "So close. 1 in 800 runs.\n\n#1 hung on the edge for 5.6 seconds. Then a hit from behind sent it in.\nPicked from 800 simulated runs. Nothing is scripted.\n\n#marblerace #physics #satisfying #closecall #simulation",
+      "duration": 40.166666666666664,
+      "finished_at": "2026-12-31T06:46:51.131Z",
+      "posted_at": null,
+      "instagram_url": null
     }
   ]
 }

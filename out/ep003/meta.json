@@ -1,0 +1,28 @@
+{
+  "episode": 3,
+  "scenario": "edge-hang-drama",
+  "candidates": 800,
+  "qualified": 47,
+  "seed": 3031873863,
+  "course_seed": 2752525431,
+  "batch": 800,
+  "run": 12,
+  "miracle_score": 201.7,
+  "lead_changes": 9,
+  "finish_margin_s": null,
+  "winner": 1,
+  "duration": 40.166666666666664,
+  "climax_at": 35.288,
+  "finish_at": 37.077,
+  "facts": {
+    "hung": 1,
+    "hang_s": "5.6",
+    "tries": 2,
+    "stolen": false,
+    "candidates": "800",
+    "count": 9,
+    "winner": 1,
+    "margin": null
+  },
+  "finished_at": "2026-12-31T06:46:51.131Z"
+}
