@@ -3,16 +3,17 @@
   "seasonStart": 1,
   "score": {
     "RED": 2,
-    "BLUE": 1
+    "BLUE": 2
   },
   "streak": {
-    "team": "RED",
-    "count": 2
+    "team": "BLUE",
+    "count": 1
   },
   "songsUsed": [
     "turkish-march",
     "fur-elise",
-    "mountain-king"
+    "mountain-king",
+    "canon-in-d"
   ],
   "history": [
     {
@@ -35,6 +36,13 @@
       "winner": "RED",
       "seed": 2845983342,
       "margin": 0.294
+    },
+    {
+      "episode": 4,
+      "song": "canon-in-d",
+      "winner": "BLUE",
+      "seed": 3656202046,
+      "margin": 0.127
     }
   ]
 }

@@ -41,6 +41,20 @@
       "finished_at": "2026-12-31T02:57:53.043Z",
       "posted_at": null,
       "instagram_url": null
+    },
+    {
+      "id": 4,
+      "episode": 4,
+      "status": "done",
+      "video_url": "https://github.com/sx2xoox/reels/releases/download/ep004/reel.mp4",
+      "cover_url": "https://github.com/sx2xoox/reels/releases/download/ep004/cover.jpg",
+      "caption": "RED is on a 2-win streak. Who stops it?\n\n#4 Canon in D · Pachelbel\nSeason: RED 2 – 1 BLUE\nComment your team + the next song.\n\n#marblerace #marimba #classicalmusic #satisfying #redvsblue #pachelbel",
+      "song": "Canon in D",
+      "winner": "BLUE",
+      "duration": 32.266666666666666,
+      "finished_at": "2026-12-31T03:05:47.878Z",
+      "posted_at": null,
+      "instagram_url": null
     }
   ]
 }
