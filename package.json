@@ -1,15 +1,19 @@
 {
-  "name": "notefall",
-  "version": "1.0.0",
+  "name": "physics-reels",
+  "version": "2.0.0",
   "private": true,
-  "description": "RED vs BLUE marble race that plays public-domain classics. Fully automated vertical video pipeline.",
+  "description": "Silent physics-law reels: real numerical simulation, CPU rendering, fully automated.",
   "type": "module",
   "scripts": {
     "episode": "node scripts/make-episode.js",
-    "stills": "node scripts/stills.js",
+    "verify": "node scripts/verify.js",
     "queue": "node scripts/queue.js",
     "test": "node --test"
   },
-  "engines": { "node": ">=20" },
-  "dependencies": { "@resvg/resvg-js": "2.6.2" }
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2"
+  }
 }

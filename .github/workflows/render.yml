@@ -1,15 +1,23 @@
-# 하루 한 편 자동 제작: 렌더 -> GitHub Release 에 업로드 -> 시즌 전적·게시 대기열 커밋
+# 하루 한 편 자동 제작: 렌더 -> GitHub Release 에 업로드 -> 제작 이력·게시 대기열 커밋
 # 별도 비밀값이 필요 없다 (기본 GITHUB_TOKEN 만 사용).
 name: render
 
 on:
   schedule:
-    # 매일 한국시간 06:23 (UTC 21:23). 하루 두 편이면 줄을 하나 더 추가 (예: '23 9 * * *')
-    - cron: '23 21 * * *'
+    # 매일 한국시간 06:17 (UTC 21:17). 하루 두 편이면 줄을 하나 더 추가 (예: '17 9 * * *')
+    - cron: '17 21 * * *'
   workflow_dispatch:
     inputs:
       episode:
         description: 화 번호 (비우면 다음 화)
+        required: false
+        default: ''
+      law_id:
+        description: 법칙 id (비우면 카탈로그 순서)
+        required: false
+        default: ''
+      seed:
+        description: 시드 (비우면 자동)
         required: false
         default: ''
       lite:
@@ -69,9 +77,12 @@ jobs:
         if: steps.plan.outputs.episode
         env:
           RENDER_LITE: ${{ inputs.lite && '1' || '0' }}
-        run: node scripts/make-episode.js --episode ${{ steps.plan.outputs.episode }}
+          EP: ${{ steps.plan.outputs.episode }}
+          LAW: ${{ inputs.law_id }}
+          SEED: ${{ inputs.seed }}
+        run: node scripts/make-episode.js --episode "$EP" ${LAW:+--law "$LAW"} ${SEED:+--seed "$SEED"}
 
-      - name: 결과 검사
+      - name: 결과 검수 (실패하면 업로드·기록 안 함)
         if: steps.plan.outputs.episode
         run: node scripts/verify.js --episode ${{ steps.plan.outputs.episode }}
 
@@ -84,7 +95,7 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file "out/$TAG/caption.txt" --latest=false
           gh release upload "$TAG" "out/$TAG"/{reel.mp4,cover.jpg,caption.txt,meta.json} --clobber
 
-      - name: 전적·대기열 커밋
+      - name: 이력·대기열 커밋
         if: steps.plan.outputs.episode
         env:
           TAG: ${{ steps.plan.outputs.tag }}
@@ -92,13 +103,11 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          cp data/season.json /tmp/season.json
           cp -r "out/$TAG" /tmp/result
           # 렌더링 중에 게시 표시가 커밋됐을 수 있으므로, 최신 상태 위에 다시 적용한다
           for i in 1 2 3 4 5; do
             git fetch -q origin "$GITHUB_REF_NAME"
             git reset -q --hard FETCH_HEAD
-            cp /tmp/season.json data/season.json
             node scripts/queue.js add --episode "$EP" --dir /tmp/result --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
             git add data
             git diff --cached --quiet && exit 0

@@ -1,6 +1,8 @@
-// 뮤즈(업로더)용 자동화 API. EVE 와 같은 경로·같은 Bearer 토큰 방식이라 뮤즈는 주소와 토큰만 바꾸면 된다.
+// 뮤즈(업로더)용 자동화 API. 모든 경로는 Authorization: Bearer <AUTOMATION_TOKEN> 이 있어야 열린다.
 // DB 없이 이 저장소의 data/queue.json 이 곧 상태다. 게시 표시는 GitHub Contents API 의 sha 조건부 쓰기라
 // 동시에 두 번 눌러도 한 번만 changed: 1 이 나온다.
+import catalog from '../data/catalog.json' with { type: 'json' };
+import { nextEpisode } from '../src/plan.js';
 import { IG_URL, markPosted, pendingJobs } from '../src/queue.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
@@ -19,7 +21,7 @@ async function authorized(env, request) {
 }
 const gh = (env, path, init = {}) => fetch(`https://api.github.com/repos/${env.GITHUB_REPO}${path && `/${path}`}`, {
   ...init,
-  headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'notefall-api', 'X-GitHub-Api-Version': '2022-11-28', ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+  headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'physics-reels-api', 'X-GitHub-Api-Version': '2022-11-28', ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
 });
 const decode = (b64) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0))));
 const encode = (obj) => { const u = new TextEncoder().encode(`${JSON.stringify(obj, null, 2)}\n`); let s = ''; for (const c of u) s += String.fromCharCode(c); return btoa(s); };
@@ -49,20 +51,21 @@ export default {
     const route = `${request.method} ${m[1]}`;
     try {
       if (route === 'GET jobs') {
-        const [{ data }, season] = await Promise.all([readJson(env, 'data/queue.json'), readJson(env, 'data/season.json')]);
-        const next = Math.max(0, ...season.data.history.map((h) => h.episode)) + 1;
-        return json({ jobs: [...data.jobs].reverse().slice(0, 50), pending: pendingJobs(data).map((j) => j.id), next_episode: next });
+        const [{ data }, history] = await Promise.all([readJson(env, 'data/queue.json'), readJson(env, 'data/history.json')]);
+        return json({ jobs: [...data.jobs].reverse().slice(0, 50), pending: pendingJobs(data).map((j) => j.id), next_episode: nextEpisode(history.data) });
       }
       if (route === 'GET jobs/video') {
         const { data } = await readJson(env, 'data/queue.json');
         const job = data.jobs.find((j) => j.id === Number(url.searchParams.get('id')));
-        return job ? json({ url: job.video_url, cover_url: job.cover_url, caption: job.caption }) : json({ error: 'not found' }, 404);
+        return job ? json({ url: job.video_url, cover_url: job.cover_url, caption: job.caption, law_id: job.law_id, title: job.title }) : json({ error: 'not found' }, 404);
       }
       if (route === 'POST jobs') {
-        // 지금 바로 한 편 더 렌더링 (화 번호를 비우면 다음 화)
-        const body = await request.json().catch(() => ({}));
-        if (body.episode != null && (!Number.isInteger(body.episode) || body.episode < 1 || body.episode > 99999)) return json({ error: 'bad episode' }, 400);
-        const res = await gh(env, 'actions/workflows/render.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: await branch(env), inputs: { episode: body.episode ? String(body.episode) : '', force: true } }) });
+        // 지금 바로 한 편 렌더링. 비운 값은 다음 화·카탈로그 순서·자동 시드로 채워진다
+        const { episode, law_id: law, seed } = await request.json().then((b) => b ?? {}, () => ({}));
+        if (episode != null && !(Number.isInteger(episode) && episode >= 1 && episode <= 99999)) return json({ error: 'bad episode' }, 400);
+        if (law != null && !catalog.order.some((c) => c.law_id === law)) return json({ error: 'bad law_id' }, 400);
+        if (seed != null && !(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)) return json({ error: 'bad seed' }, 400);
+        const res = await gh(env, 'actions/workflows/render.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: await branch(env), inputs: { episode: String(episode ?? ''), law_id: law ?? '', seed: String(seed ?? ''), force: true } }) });
         if (!res.ok) throw new Error(`github dispatch ${res.status}`);
         return json({ queued: true }, 202);
       }

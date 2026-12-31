@@ -1,5 +1,5 @@
 {
-  "name": "notefall-api",
+  "name": "physics-reels-api",
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
   // 비밀값 AUTOMATION_TOKEN(32자 이상), GITHUB_TOKEN 은 여기 적지 말고 `npx wrangler secret put 이름` 으로 넣는다

@@ -1,0 +1,16 @@
+{
+  "order": [
+    { "law_id": "brachistochrone", "enabled": true, "params": {} },
+    { "law_id": "collision-pi", "enabled": true, "params": {} },
+    { "law_id": "galton-board", "enabled": true, "params": {} },
+    { "law_id": "pendulum-wave", "enabled": true, "params": {} },
+    { "law_id": "chaos", "enabled": true, "params": {} },
+    { "law_id": "bounce-cascade", "enabled": true, "params": {} },
+    { "law_id": "energy-transfer", "enabled": true, "params": {} },
+    { "law_id": "three-body", "enabled": true, "params": {} },
+    { "law_id": "magnus", "enabled": true, "params": {} },
+    { "law_id": "synchronization", "enabled": true, "params": {} },
+    { "law_id": "lorenz", "enabled": true, "params": {} },
+    { "law_id": "lissajous", "enabled": true, "params": {} }
+  ]
+}
