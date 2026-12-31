@@ -1,0 +1,109 @@
+# 하루 한 편 자동 제작: 렌더 -> GitHub Release 에 업로드 -> 시즌 전적·게시 대기열 커밋
+# 별도 비밀값이 필요 없다 (기본 GITHUB_TOKEN 만 사용).
+name: render
+
+on:
+  schedule:
+    # 매일 한국시간 06:23 (UTC 21:23). 하루 두 편이면 줄을 하나 더 추가 (예: '23 9 * * *')
+    - cron: '23 21 * * *'
+  workflow_dispatch:
+    inputs:
+      episode:
+        description: 화 번호 (비우면 다음 화)
+        required: false
+        default: ''
+      lite:
+        description: 경량 모드 (540p 렌더 후 확대, 약 4배 빠름)
+        type: boolean
+        default: false
+      force:
+        description: 미게시 편이 쌓여 있어도 렌더링
+        type: boolean
+        default: false
+
+concurrency:
+  group: render
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  MAX_BACKLOG: 6 # 미게시 영상이 이만큼 쌓이면 새로 만들지 않는다
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: 화 번호 정하기
+        id: plan
+        env:
+          EPISODE: ${{ inputs.episode }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          pending=$(node scripts/queue.js pending)
+          if [ "$pending" -ge "$MAX_BACKLOG" ] && [ "$FORCE" != "true" ]; then
+            echo "::notice::미게시 ${pending}편이 쌓여 있어 이번 회차는 건너뜁니다"
+            exit 0
+          fi
+          ep="${EPISODE:-$(node scripts/queue.js next)}"
+          [[ "$ep" =~ ^[1-9][0-9]{0,4}$ ]] || { echo "::error::화 번호가 올바르지 않음"; exit 1; }
+          echo "episode=$ep" >> "$GITHUB_OUTPUT"
+          echo "tag=ep$(printf %03d "$ep")" >> "$GITHUB_OUTPUT"
+
+      - name: ffmpeg
+        if: steps.plan.outputs.episode
+        run: command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
+
+      - name: 렌더링
+        if: steps.plan.outputs.episode
+        env:
+          RENDER_LITE: ${{ inputs.lite && '1' || '0' }}
+        run: node scripts/make-episode.js --episode ${{ steps.plan.outputs.episode }}
+
+      - name: 결과 검사
+        if: steps.plan.outputs.episode
+        run: node scripts/verify.js --episode ${{ steps.plan.outputs.episode }}
+
+      - name: Release 업로드
+        if: steps.plan.outputs.episode
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file "out/$TAG/caption.txt" --latest=false
+          gh release upload "$TAG" "out/$TAG"/{reel.mp4,cover.jpg,caption.txt,meta.json} --clobber
+
+      - name: 전적·대기열 커밋
+        if: steps.plan.outputs.episode
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          EP: ${{ steps.plan.outputs.episode }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cp data/season.json /tmp/season.json
+          cp -r "out/$TAG" /tmp/result
+          # 렌더링 중에 게시 표시가 커밋됐을 수 있으므로, 최신 상태 위에 다시 적용한다
+          for i in 1 2 3 4 5; do
+            git fetch -q origin "$GITHUB_REF_NAME"
+            git reset -q --hard FETCH_HEAD
+            cp /tmp/season.json data/season.json
+            node scripts/queue.js add --episode "$EP" --dir /tmp/result --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+            git add data
+            git diff --cached --quiet && exit 0
+            git commit -q -m "render: #$EP"
+            git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 3))
+          done
+          exit 1

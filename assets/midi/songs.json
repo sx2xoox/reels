@@ -1,0 +1,17 @@
+[
+  { "id": "turkish-march", "file": "turkish-march.mid", "title": "Turkish March", "composer": "Mozart", "start": 0, "end": 63, "bpm": 126 },
+  { "id": "fur-elise", "file": "fur-elise.mid", "title": "Für Elise", "composer": "Beethoven", "start": 0, "end": 33, "bpm": 72, "phrase": 7.5 },
+  { "id": "mountain-king", "file": "mountain-king.mid", "title": "In the Hall of the Mountain King", "short": "Mountain King", "composer": "Grieg", "start": 4, "end": 68, "bpm": [112, 208], "transpose": 24 },
+  { "id": "canon-in-d", "file": "canon-in-d.mid", "title": "Canon in D", "composer": "Pachelbel", "start": 0, "end": 32, "bpm": 68, "phrase": 7.06 },
+  { "id": "the-entertainer", "file": "the-entertainer.mid", "title": "The Entertainer", "composer": "Joplin", "start": 7.5, "end": 46, "bpm": 82 },
+  { "id": "symphony-no-5", "file": "symphony-no-5.mid", "title": "Symphony No. 5", "composer": "Beethoven", "start": 0.5, "end": 86, "bpm": 200 },
+  { "id": "moonlight-sonata", "file": "moonlight-sonata.mid", "title": "Moonlight Sonata", "composer": "Beethoven", "start": 0, "end": 32, "bpm": 66, "transpose": 11, "phrase": 7.27 },
+  { "id": "eine-kleine-nachtmusik", "file": "eine-kleine-nachtmusik.mid", "title": "Eine kleine Nachtmusik", "short": "Nachtmusik", "composer": "Mozart", "start": 0, "end": 68, "bpm": 140 },
+  { "id": "ode-to-joy", "file": "ode-to-joy.mid", "title": "Ode to Joy", "composer": "Beethoven", "start": 0, "end": 62, "bpm": 132 },
+  { "id": "toccata-in-d-minor", "file": "toccata-in-d-minor.mid", "title": "Toccata in D minor", "composer": "Bach", "start": 0, "end": 44, "bpm": 88 },
+  { "id": "greensleeves", "file": "greensleeves.mid", "title": "Greensleeves", "composer": "Traditional", "start": 0, "end": 47, "bpm": 96 },
+  { "id": "maple-leaf-rag", "file": "maple-leaf-rag.mid", "title": "Maple Leaf Rag", "composer": "Joplin", "start": 0, "end": 31.5, "bpm": 80 },
+  { "id": "prelude-in-c", "file": "prelude-in-c.mid", "title": "Prelude in C", "composer": "Bach", "start": 0, "end": 72, "bpm": 140 },
+  { "id": "minuet-in-g", "file": "minuet-in-g.mid", "title": "Minuet in G", "composer": "Petzold", "start": 0, "end": 45, "bpm": 106 },
+  { "id": "brahms-waltz", "file": "brahms-waltz.mid", "title": "Waltz in A-flat", "composer": "Brahms", "start": 0, "end": 51, "bpm": 112 }
+]

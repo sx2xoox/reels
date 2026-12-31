@@ -1,0 +1,10 @@
+node_modules/
+.cache/
+.wrangler/
+.env
+.dev.vars
+# 샘플 3편만 저장소에 두고, 이후 편은 GitHub Release 에 올린다
+out/*
+!out/ep001/
+!out/ep002/
+!out/ep003/

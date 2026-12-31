@@ -1,0 +1,42 @@
+# Worker 를 배포하지 않아도 쓸 수 있는 게시 완료 표시 (GitHub API 의 workflow_dispatch 로 호출)
+name: posted
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: 화 번호
+        required: true
+      instagram_url:
+        description: 게시물 주소 (선택)
+        required: false
+        default: ''
+
+concurrency:
+  group: posted
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  mark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ID: ${{ inputs.id }}
+          IG: ${{ inputs.instagram_url }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for i in 1 2 3 4 5; do
+            git fetch -q origin "$GITHUB_REF_NAME" && git reset -q --hard FETCH_HEAD
+            node scripts/queue.js posted --id "$ID" ${IG:+--url "$IG"}
+            git diff --quiet && exit 0
+            git commit -qam "posted: #$ID"
+            git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 2))
+          done
+          exit 1
