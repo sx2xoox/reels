@@ -1,0 +1,107 @@
+{
+  "episode": 2,
+  "seed": 4049226605,
+  "candidates": 160,
+  "run": 117,
+  "drama_score": 101.7,
+  "finish_margin_s": 0.021,
+  "winner": {
+    "id": "h211",
+    "name": "Swift Fig",
+    "material": "Frosted Glass"
+  },
+  "second": {
+    "id": "h153",
+    "name": "Dusty Acorn",
+    "material": "Matte Ceramic"
+  },
+  "third": {
+    "id": "h248",
+    "name": "Silky Pebble",
+    "material": "Glossy Enamel"
+  },
+  "hook": [
+    "Too close to call.",
+    "300 fall. 0.02s decides it."
+  ],
+  "champion_before": "h198",
+  "streak": 1,
+  "slow_motion": [
+    25.148,
+    26.898
+  ],
+  "finish_at": 26.648,
+  "podium_at": 27.567,
+  "duration": 31.566666666666666,
+  "lite": false,
+  "entries": [],
+  "result": {
+    "podium": [
+      "h211",
+      "h153",
+      "h248"
+    ],
+    "finalists": [
+      "h248",
+      "h127",
+      "h177",
+      "h260",
+      "h69",
+      "h169",
+      "h153",
+      "h269",
+      "h12",
+      "h211",
+      "h78",
+      "h107"
+    ],
+    "survivors": [
+      "h177",
+      "h54",
+      "h107",
+      "h278",
+      "h127",
+      "h248",
+      "h73",
+      "h244",
+      "h154",
+      "h95",
+      "h27",
+      "h238",
+      "h155",
+      "h260",
+      "h56",
+      "h12",
+      "h153",
+      "h211",
+      "h163",
+      "h159",
+      "h160",
+      "h69",
+      "h269",
+      "h91",
+      "h169",
+      "h78",
+      "h136",
+      "h100",
+      "h218",
+      "h70",
+      "h138",
+      "h287",
+      "h44",
+      "h162",
+      "h258",
+      "h255",
+      "h117",
+      "h277",
+      "h241",
+      "h141"
+    ],
+    "names": {
+      "h211": "Swift Fig",
+      "h153": "Dusty Acorn",
+      "h248": "Silky Pebble"
+    }
+  },
+  "finished_at": "2026-12-31T07:58:32.048Z"
+}

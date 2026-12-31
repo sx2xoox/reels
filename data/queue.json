@@ -20,6 +20,27 @@
       "finished_at": "2026-12-31T07:29:48.809Z",
       "posted_at": null,
       "instagram_url": null
+    },
+    {
+      "id": 2,
+      "episode": 2,
+      "seed": 4049226605,
+      "candidates": 160,
+      "drama_score": 101.7,
+      "finish_margin_s": 0.021,
+      "winner": {
+        "id": "h211",
+        "name": "Swift Fig",
+        "material": "Frosted Glass"
+      },
+      "status": "done",
+      "video_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep002/reel.mp4",
+      "cover_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep002/cover.jpg",
+      "caption": "Too close to call.\n\n300 little characters fall through one wooden course. Three gates cut the crowd, one drop decides it.\nWinner: Swift Fig (Frosted Glass), ahead by 0.02s.\nEvery character has the same size, weight and bounce. Looks never change the odds.\n\n#physics #simulation #satisfying #3danimation #whowillwin",
+      "duration": 31.566666666666666,
+      "finished_at": "2026-12-31T07:58:32.048Z",
+      "posted_at": null,
+      "instagram_url": null
     }
   ]
 }
