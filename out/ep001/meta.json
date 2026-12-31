@@ -1,0 +1,107 @@
+{
+  "episode": 1,
+  "seed": 2750911161,
+  "candidates": 160,
+  "run": 34,
+  "drama_score": 86.8,
+  "finish_margin_s": 0.117,
+  "winner": {
+    "id": "h198",
+    "name": "Silky Mocha",
+    "material": "Glossy Enamel"
+  },
+  "second": {
+    "id": "h293",
+    "name": "Gentle Tofu",
+    "material": "Frosted Glass"
+  },
+  "third": {
+    "id": "h149",
+    "name": "Snug Button",
+    "material": "Marble"
+  },
+  "hook": [
+    "Watch the last second.",
+    "The leader does not win."
+  ],
+  "champion_before": null,
+  "streak": 1,
+  "slow_motion": [
+    24.861,
+    26.611
+  ],
+  "finish_at": 26.361,
+  "podium_at": 27.433,
+  "duration": 31.433333333333334,
+  "lite": false,
+  "entries": [],
+  "result": {
+    "podium": [
+      "h198",
+      "h293",
+      "h149"
+    ],
+    "finalists": [
+      "h150",
+      "h293",
+      "h252",
+      "h4",
+      "h149",
+      "h116",
+      "h129",
+      "h7",
+      "h244",
+      "h198",
+      "h295",
+      "h52"
+    ],
+    "survivors": [
+      "h116",
+      "h149",
+      "h252",
+      "h98",
+      "h150",
+      "h143",
+      "h262",
+      "h12",
+      "h4",
+      "h73",
+      "h7",
+      "h106",
+      "h294",
+      "h43",
+      "h9",
+      "h182",
+      "h129",
+      "h244",
+      "h52",
+      "h1",
+      "h198",
+      "h124",
+      "h170",
+      "h111",
+      "h23",
+      "h44",
+      "h293",
+      "h82",
+      "h295",
+      "h96",
+      "h68",
+      "h168",
+      "h126",
+      "h232",
+      "h70",
+      "h123",
+      "h281",
+      "h78",
+      "h115",
+      "h222"
+    ],
+    "names": {
+      "h198": "Silky Mocha",
+      "h293": "Gentle Tofu",
+      "h149": "Snug Button"
+    }
+  },
+  "finished_at": "2026-12-31T07:29:48.809Z"
+}

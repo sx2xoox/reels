@@ -1,1 +1,436 @@
-{ "champion": null, "results": [], "players": {} }
+{
+  "champion": "h198",
+  "results": [
+    {
+      "episode": 1,
+      "podium": [
+        "h198",
+        "h293",
+        "h149"
+      ],
+      "finalists": [
+        "h150",
+        "h293",
+        "h252",
+        "h4",
+        "h149",
+        "h116",
+        "h129",
+        "h7",
+        "h244",
+        "h198",
+        "h295",
+        "h52"
+      ],
+      "survivors": [
+        "h116",
+        "h149",
+        "h252",
+        "h98",
+        "h150",
+        "h143",
+        "h262",
+        "h12",
+        "h4",
+        "h73",
+        "h7",
+        "h106",
+        "h294",
+        "h43",
+        "h9",
+        "h182",
+        "h129",
+        "h244",
+        "h52",
+        "h1",
+        "h198",
+        "h124",
+        "h170",
+        "h111",
+        "h23",
+        "h44",
+        "h293",
+        "h82",
+        "h295",
+        "h96",
+        "h68",
+        "h168",
+        "h126",
+        "h232",
+        "h70",
+        "h123",
+        "h281",
+        "h78",
+        "h115",
+        "h222"
+      ],
+      "names": {
+        "h198": "Silky Mocha",
+        "h293": "Gentle Tofu",
+        "h149": "Snug Button"
+      }
+    }
+  ],
+  "players": {
+    "h198": {
+      "name": "Silky Mocha",
+      "wins": 1,
+      "streak": 1,
+      "best_streak": 1,
+      "podiums": 1,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h293": {
+      "name": "Gentle Tofu",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 1,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h149": {
+      "name": "Snug Button",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 1,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h116": {
+      "name": "h116",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h252": {
+      "name": "h252",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h98": {
+      "name": "h98",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h150": {
+      "name": "h150",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h143": {
+      "name": "h143",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h262": {
+      "name": "h262",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h12": {
+      "name": "h12",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h4": {
+      "name": "h4",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h73": {
+      "name": "h73",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h7": {
+      "name": "h7",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h106": {
+      "name": "h106",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h294": {
+      "name": "h294",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h43": {
+      "name": "h43",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h9": {
+      "name": "h9",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h182": {
+      "name": "h182",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h129": {
+      "name": "h129",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h244": {
+      "name": "h244",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h52": {
+      "name": "h52",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h1": {
+      "name": "h1",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h124": {
+      "name": "h124",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h170": {
+      "name": "h170",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h111": {
+      "name": "h111",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h23": {
+      "name": "h23",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h44": {
+      "name": "h44",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h82": {
+      "name": "h82",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h295": {
+      "name": "h295",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 1,
+      "cuts_survived": 2
+    },
+    "h96": {
+      "name": "h96",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h68": {
+      "name": "h68",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h168": {
+      "name": "h168",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h126": {
+      "name": "h126",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h232": {
+      "name": "h232",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h70": {
+      "name": "h70",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h123": {
+      "name": "h123",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h281": {
+      "name": "h281",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h78": {
+      "name": "h78",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h115": {
+      "name": "h115",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    },
+    "h222": {
+      "name": "h222",
+      "wins": 0,
+      "streak": 0,
+      "best_streak": 0,
+      "podiums": 0,
+      "finals": 0,
+      "cuts_survived": 1
+    }
+  }
+}
