@@ -1,3 +1,10 @@
 {
-  "episodes": []
+  "episodes": [
+    {
+      "episode": 1,
+      "scenario": "last-second-steal",
+      "seed": 2813238051,
+      "finished_at": "2026-12-31T06:29:55.900Z"
+    }
+  ]
 }

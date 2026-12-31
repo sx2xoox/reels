@@ -1,0 +1,26 @@
+{
+  "episode": 1,
+  "scenario": "last-second-steal",
+  "candidates": 800,
+  "qualified": 7,
+  "seed": 2813238051,
+  "course_seed": 1040035190,
+  "batch": 800,
+  "run": 756,
+  "miracle_score": 178,
+  "lead_changes": 7,
+  "finish_margin_s": 0.327,
+  "winner": 2,
+  "duration": 32.8,
+  "climax_at": 28.682,
+  "finish_at": 29.717,
+  "facts": {
+    "loser": 5,
+    "lead_s": "0.4",
+    "candidates": "800",
+    "count": 10,
+    "winner": 2,
+    "margin": "0.33"
+  },
+  "finished_at": "2026-12-31T06:29:55.900Z"
+}

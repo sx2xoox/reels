@@ -57,9 +57,15 @@ export function synthesize({ p, tl, cam, speedAt }) {
 export function writeWav(file, pcm) {
   const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22); h.writeUInt32LE(SR, 24); h.writeUInt32LE(SR * 4, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40); fs.writeFileSync(file, Buffer.concat([h, pcm]));
 }
-// 두 번 재서 -14 LUFS 로 맞춘다. AAC 로 바뀌며 피크가 조금 커지므로 목표를 -2 dBTP 로 둬 완성본이 -1 을 넘지 않게 한다
+// 두 번 재서 -14 LUFS 로 맞춘다. AAC 로 바뀌면 피크가 커지므로, 실제로 압축해 재 보고 -1.2 dBTP 아래로 내려갈 때까지 목표를 낮춘다
 export function master(input, output) {
-  const base = 'loudnorm=I=-14:TP=-2:LRA=11'; const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', input, '-af', `${base}:print_format=json`, '-f', 'null', '-'], { encoding: 'utf8' }).stderr.match(/\{[^{}]*\}\s*$/); if (!m) throw new Error('음량 측정 실패'); const j = JSON.parse(m[0]);
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', input, '-af', `${base}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}`, '-ar', String(SR), '-c:a', 'pcm_s16le', output]);
+  const probe = `${output}.m4a`;
+  for (let tp = -2; tp > -6;) {
+    const base = `loudnorm=I=-14:TP=${tp.toFixed(1)}:LRA=11`; const m = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', input, '-af', `${base}:print_format=json`, '-f', 'null', '-'], { encoding: 'utf8' }).stderr.match(/\{[^{}]*\}\s*$/); if (!m) throw new Error('음량 측정 실패'); const j = JSON.parse(m[0]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', input, '-af', `${base}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}`, '-ar', String(SR), '-c:a', 'pcm_s16le', output]);
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', output, '-c:a', 'aac', '-b:a', '192k', probe]); const { peak } = loudness(probe); fs.rmSync(probe);
+    if (peak <= -1.2) return peak; tp -= Math.max(0.3, peak + 1.2);
+  }
+  throw new Error('피크를 -1 dBTP 아래로 맞추지 못했어요');
 }
 export function loudness(file) { const s = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8' }).stderr.split('Summary:').pop(); return { lufs: Number(s.match(/I:\s+(-?[\d.]+) LUFS/)?.[1]), peak: Number(s.match(/Peak:\s+(-?[\d.]+) dBFS/)?.[1]) }; }
