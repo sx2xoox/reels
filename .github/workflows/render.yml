@@ -93,6 +93,7 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file "out/$TAG/caption.txt" --latest=false
+          gh release edit "$TAG" --title "$TAG" --notes-file "out/$TAG/caption.txt" # 다시 만든 편이면 설명도 새로 맞춘다
           gh release upload "$TAG" "out/$TAG"/{reel.mp4,cover.jpg,caption.txt,meta.json} --clobber
 
       - name: 이력·대기열 커밋

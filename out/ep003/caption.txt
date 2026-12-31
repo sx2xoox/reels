@@ -1,0 +1,5 @@
+Every bounce is random. The result never is.
+
+Each ball takes ten chance bounces, and together they always pile up into the bell curve.
+
+#physics #galtonboard #probability #bellcurve #satisfying

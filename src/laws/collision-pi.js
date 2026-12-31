@@ -21,7 +21,7 @@ export default {
     const rng = makeRng(seed); const p = { speed: rng.range(1.45, 1.75), small: rng.range(1.5, 2.2), big: rng.range(4.3, 4.9), ...params };
     const rows = [[1, RS], [100, 0.62], [10000, 0.98]].map(([M, r]) => ({ M, r, ...bounce(M, p.small, p.big, p.speed, DUR) }));
     const last = Math.max(...rows.map((r) => r.hits.at(-1)));
-    return { seed, params: p, rows, colors: shuffled(rng, [RED, BLUE, OCHRE]), duration: DUR, revealAt: HOLD + last + 1.4, coverAt: HOLD + last + 0.6 };
+    return { seed, params: p, rows, colors: shuffled(rng, [RED, BLUE, OCHRE]), duration: DUR, revealAt: HOLD + last + 1.4, coverAt: HOLD + rows[2].hits[156] };
   },
   verify: (s) => [energyCheck(Math.max(...s.rows.map((r) => r.energy)), 1e-9), check('충돌 횟수 = 원주율 자릿수', s.rows.every((r, i) => r.hits.length === [3, 31, 314][i]), s.rows.map((r) => r.hits.length).join(', '))],
   buildScene(s) {
@@ -30,7 +30,7 @@ export default {
       balls.push({ r: RS, color: s.colors[0] }, { r: r.r, color: s.colors[1] });
       ribbons.push({ pts: [[WALL - 0.2, rail[i] - 0.09], [5.2, rail[i] - 0.09]], hh: 0.09, zc: Z, hd: 0.5, color: -1, seed: 20 + i }, { pts: [[WALL - 0.12, rail[i]], [WALL - 0.12, rail[i] + 1.15]], hh: 0.12, zc: Z, hd: 0.5, color: -1, seed: 30 + i });
       let from = 0; let shown = 0; const count = (f) => { const t = f / FPS - HOLD; let c = 0; while (c < r.hits.length && r.hits[c] <= t) c++; return c; };
-      for (let f = 0; f <= DUR * FPS; f++) { const c = count(f); if (c !== shown || f === DUR * FPS) { labels.push({ text: String(shown), x: 4.35, y: rail[i] + 1.75, size: 1.05, t0: (from - 0.25) / FPS, t1: (f - 0.5) / FPS }); from = f; shown = c; } }
+      for (let f = 0; f <= DUR * FPS; f++) { const c = count(f); if (c !== shown || f === DUR * FPS) { labels.push({ text: String(shown), x: 4.35, y: rail[i] + 2 * r.r + 1.06, size: 1.05, t0: (from - 0.25) / FPS, t1: (f - 0.5) / FPS }); from = f; shown = c; } }
     });
     return {
       balls, ribbons, labels,

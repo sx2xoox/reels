@@ -1,0 +1,23 @@
+{
+  "episode": 2,
+  "law_id": "collision-pi",
+  "title": "Collisions That Count Pi",
+  "seed": 3273684361,
+  "params": {},
+  "duration": 14,
+  "cover_at": 4.0889959907879,
+  "render": "full",
+  "checks": [
+    {
+      "name": "에너지 보존",
+      "ok": true,
+      "detail": "최대 오차 1.1e-15 (허용 1e-9)"
+    },
+    {
+      "name": "충돌 횟수 = 원주율 자릿수",
+      "ok": true,
+      "detail": "3, 31, 314"
+    }
+  ],
+  "finished_at": "2026-12-31T05:11:14.687Z"
+}

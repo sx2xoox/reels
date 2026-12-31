@@ -48,7 +48,7 @@ function play(rng, seed, params) {
   const avg = landed / BINS; const fit = 1 - bins.reduce((a, c, i) => a + (c - bell(i)) ** 2, 0) / bins.reduce((a, c) => a + (c - avg) ** 2, 0);
   let top = FLOOR; for (let i = 0; i < n; i++) if (still[i]) top = Math.max(top, y[i] + R);
   const done = START + n * p.every;
-  return { seed, params: p, hist, n, pegs, walls, bins, landed, mean, sd, fit, bell, color: pick(rng, [RED, BLUE, OCHRE, GREEN]), heightPer: (top - FLOOR) / Math.max(...bins), duration: DUR, revealAt: done + 2.6, coverAt: DUR - 0.5 };
+  return { seed, params: p, hist, n, pegs, walls, bins, landed, mean, sd, fit, bell, color: pick(rng, [RED, BLUE, OCHRE, GREEN]), heightPer: (top - FLOOR) / Math.max(...bins), duration: DUR, revealAt: done + 2.6, coverAt: done * 0.88 };
 }
 export default {
   id: 'galton-board', title: 'Galton Board', hook: ['Pure luck.', 'Every bounce.'], reveal: ['Luck always', 'draws this.'], duration: [21, 21],

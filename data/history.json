@@ -1,1 +1,22 @@
-{ "episodes": [] }
+{
+  "episodes": [
+    {
+      "episode": 1,
+      "law_id": "brachistochrone",
+      "seed": 3754973767,
+      "finished_at": "2026-12-31T04:55:53.300Z"
+    },
+    {
+      "episode": 2,
+      "law_id": "collision-pi",
+      "seed": 3273684361,
+      "finished_at": "2026-12-31T05:11:14.687Z"
+    },
+    {
+      "episode": 3,
+      "law_id": "galton-board",
+      "seed": 1305998062,
+      "finished_at": "2026-12-31T05:08:12.910Z"
+    }
+  ]
+}
