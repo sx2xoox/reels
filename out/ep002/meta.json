@@ -1,0 +1,37 @@
+{
+  "episode": 2,
+  "winner": "RED",
+  "song": {
+    "id": "fur-elise",
+    "title": "Für Elise",
+    "composer": "Beethoven"
+  },
+  "streak": 1,
+  "score": {
+    "RED": 1,
+    "BLUE": 1
+  },
+  "dramaScore": 22.24,
+  "dramaParts": {
+    "leadChanges": 6.6000000000000005,
+    "lateLeadChanges": 4.4,
+    "photoFinish": 5,
+    "comeback": 3.5,
+    "trail": 1.2800000000000002,
+    "runaway": 0,
+    "balance": 1.4644549763033174
+  },
+  "seed": 2034829376,
+  "marginMs": 123,
+  "leadChanges": 7,
+  "duration": 31.533333333333335,
+  "notes": 149,
+  "hits": [
+    66,
+    65
+  ],
+  "candidatesTried": 240,
+  "nextSong": "In the Hall of the Mountain King",
+  "render": "full",
+  "soundEvents": 155
+}

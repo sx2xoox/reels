@@ -1,0 +1,40 @@
+{
+  "season": 1,
+  "seasonStart": 1,
+  "score": {
+    "RED": 2,
+    "BLUE": 1
+  },
+  "streak": {
+    "team": "RED",
+    "count": 2
+  },
+  "songsUsed": [
+    "turkish-march",
+    "fur-elise",
+    "mountain-king"
+  ],
+  "history": [
+    {
+      "episode": 1,
+      "song": "turkish-march",
+      "winner": "BLUE",
+      "seed": 1975879911,
+      "margin": 0.12
+    },
+    {
+      "episode": 2,
+      "song": "fur-elise",
+      "winner": "RED",
+      "seed": 2034829376,
+      "margin": 0.123
+    },
+    {
+      "episode": 3,
+      "song": "mountain-king",
+      "winner": "RED",
+      "seed": 2845983342,
+      "margin": 0.294
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "jobs": [
+    {
+      "id": 1,
+      "episode": 1,
+      "status": "done",
+      "video_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep001/reel.mp4",
+      "cover_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep001/cover.jpg",
+      "caption": "Red or Blue? Call it before the last note.\n\n#1 Turkish March · Mozart\nSeason: RED 0 – 0 BLUE\nComment your team + the next song.\n\n#marblerace #marimba #classicalmusic #satisfying #redvsblue #mozart",
+      "song": "Turkish March",
+      "winner": "BLUE",
+      "duration": 34.03333333333333,
+      "finished_at": "2026-12-31T02:51:53.927Z",
+      "posted_at": null,
+      "instagram_url": null
+    },
+    {
+      "id": 2,
+      "episode": 2,
+      "status": "done",
+      "video_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep002/reel.mp4",
+      "cover_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep002/cover.jpg",
+      "caption": "Every bounce is a note. Only one gets there first.\n\n#2 Für Elise · Beethoven\nSeason: RED 0 – 1 BLUE\nComment your team + the next song.\n\n#marblerace #marimba #classicalmusic #satisfying #redvsblue #beethoven",
+      "song": "Für Elise",
+      "winner": "RED",
+      "duration": 31.533333333333335,
+      "finished_at": "2026-12-31T02:51:53.995Z",
+      "posted_at": null,
+      "instagram_url": null
+    },
+    {
+      "id": 3,
+      "episode": 3,
+      "status": "done",
+      "video_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep003/reel.mp4",
+      "cover_url": "https://raw.githubusercontent.com/sx2xoox/reels/HEAD/out/ep003/cover.jpg",
+      "caption": "Pick a side before the drop.\n\n#3 In the Hall of the Mountain King · Grieg\nSeason: RED 1 – 1 BLUE\nComment your team + the next song.\n\n#marblerace #marimba #classicalmusic #satisfying #redvsblue #grieg",
+      "song": "In the Hall of the Mountain King",
+      "winner": "RED",
+      "duration": 28.8,
+      "finished_at": "2026-12-31T02:57:53.043Z",
+      "posted_at": null,
+      "instagram_url": null
+    }
+  ]
+}

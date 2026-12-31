@@ -1,0 +1,37 @@
+{
+  "episode": 3,
+  "winner": "RED",
+  "song": {
+    "id": "mountain-king",
+    "title": "In the Hall of the Mountain King",
+    "composer": "Grieg"
+  },
+  "streak": 2,
+  "score": {
+    "RED": 2,
+    "BLUE": 1
+  },
+  "dramaScore": 21.17,
+  "dramaParts": {
+    "leadChanges": 6.6000000000000005,
+    "lateLeadChanges": 4.4,
+    "photoFinish": 4,
+    "comeback": 3.5,
+    "trail": 1.2800000000000002,
+    "runaway": 0,
+    "balance": 1.3867367038739329
+  },
+  "seed": 2845983342,
+  "marginMs": 294,
+  "leadChanges": 8,
+  "duration": 28.8,
+  "notes": 168,
+  "hits": [
+    71,
+    66
+  ],
+  "candidatesTried": 240,
+  "nextSong": "Canon in D",
+  "render": "full",
+  "soundEvents": 174
+}
