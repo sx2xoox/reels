@@ -1,0 +1,33 @@
+# 참가 코드 하나를 명단에 넣는다 (GitHub API 의 workflow_dispatch 로 호출)
+name: entry
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: 참가 코드 (TH1-...)
+        required: true
+concurrency:
+  group: entry
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  add:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          CODE: ${{ inputs.code }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for i in 1 2 3 4 5; do
+            git fetch -q origin "$GITHUB_REF_NAME" && git reset -q --hard FETCH_HEAD
+            node scripts/roster.js add "$CODE"
+            git diff --quiet && exit 0
+            git commit -qam "entry: add"
+            git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 2))
+          done
+          exit 1

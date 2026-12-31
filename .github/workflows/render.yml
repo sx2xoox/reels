@@ -12,10 +12,6 @@ on:
         description: 화 번호 (비우면 다음 화)
         required: false
         default: ''
-      scenario:
-        description: 시나리오 id (비우면 카탈로그 순서)
-        required: false
-        default: ''
       seed:
         description: 시드 (비우면 자동)
         required: false
@@ -33,13 +29,13 @@ permissions:
   contents: write
 
 env:
-  CANDIDATES: 800 # 한 화마다 돌려 볼 후보 판 수
+  CANDIDATES: 160 # 한 화마다 돌려 볼 후보 판 수
   MAX_BACKLOG: 6 # 미게시 영상이 이만큼 쌓이면 새로 만들지 않는다
 
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -70,13 +66,16 @@ jobs:
         if: steps.plan.outputs.episode
         run: command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
 
+      - name: Chromium
+        if: steps.plan.outputs.episode
+        run: npx playwright-core install --with-deps --only-shell chromium
+
       - name: 후보 탐색과 렌더링
         if: steps.plan.outputs.episode
         env:
           EP: ${{ steps.plan.outputs.episode }}
-          SCENARIO: ${{ inputs.scenario }}
           SEED: ${{ inputs.seed }}
-        run: node scripts/make-episode.js --episode "$EP" --candidates "$CANDIDATES" ${SCENARIO:+--scenario "$SCENARIO"} ${SEED:+--seed "$SEED"}
+        run: node scripts/make-episode.js --episode "$EP" --candidates "$CANDIDATES" ${SEED:+--seed "$SEED"}
 
       - name: 결과 검수 (실패하면 업로드·기록 안 함)
         if: steps.plan.outputs.episode

@@ -1,13 +1,13 @@
-// 고른 판 하나를 영상에 필요한 모든 것(기록, 시간표, 카메라, 자막 사실)으로 펼친다
-import { camera, facts, timeline, trapTimes } from './director.js';
-import { stateAt } from './physics/world.js';
-import { getScenario, makeCourse, play } from './scenarios/index.js';
+// 고른 판 하나에서 영상에 필요한 것을 모두 만든다 (렌더·소리·검수가 함께 쓴다)
+import { COLORS, buildCast, materialLabel } from './characters.js';
+import { hookOf, measure, scoreDrama } from './drama.js';
+import { buildTimeline, direct } from './director.js';
+import { PLAYERS, courseOf, runOf } from './search.js';
 
-export const TAGS = '#marblerace #physics #satisfying #closecall #simulation';
-export function stage(id, pick) {
-  const sc = getScenario(id); const built = makeCourse(sc, pick.courseSeed); const p = play(sc, built, pick.courseSeed, pick.run, { record: true }); if (!p.score) throw new Error('이 판은 시나리오 조건을 만족하지 않아요');
-  p.runNo = pick.run; p.outAt = trapTimes(built.course, p); const tl = timeline(p); const cam = camera(sc, built.course, p, tl); const f = facts(sc, p, pick.candidates);
-  const speedAt = (t) => { const s = tl.sim(t); if (s <= 0) return 0; const cy = cam[Math.min(cam.length - 1, Math.round(t * 30))][1]; let sum = 0; for (let i = 0; i < p.run.n; i++) { const a = stateAt(p.run, i, s); const b = stateAt(p.run, i, s + 0.02); if (Math.abs(a[1] - cy) < 9) sum += Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.02; } return (sum / 6) * tl.speed(t); };
-  const caption = `${sc.hook(f).join(' ')}\n\n${sc.caption(f)}\nPicked from ${f.candidates} simulated runs${f.margin ? `. Finish margin: ${f.margin}s` : ''}. Nothing is scripted.\n\n${TAGS}\n`;
-  return { sc, course: built.course, p, tl, cam, facts: f, caption, speedAt };
+export function stage({ seed, k, entries, champion }) {
+  const course = courseOf(seed, k); const run = runOf(seed, k, true); const m = measure(run); const cast = buildCast(entries, PLAYERS, seed, champion); const tl = buildTimeline(m); const plan = direct(course, run, m, tl); const id = (i) => cast[i].id;
+  const podium = run.finish.slice(0, 3); const names = Object.fromEntries(podium.map((i) => [id(i), cast[i].name])); const hook = hookOf(m, run.n); const w = cast[m.winner];
+  const result = { podium: podium.map(id), finalists: run.gates[3].order.map(id), survivors: run.gates[2].order.map(id), names };
+  const caption = `${hook[0]}\n\n${run.n} little characters fall through one wooden course. Three gates cut the crowd, one drop decides it.\nWinner: ${w.name} (${materialLabel(w.material)}), ahead by ${m.margin.toFixed(2)}s.\nEvery character has the same size, weight and bounce. Looks never change the odds.\n\n#physics #simulation #satisfying #3danimation #whowillwin\n`;
+  return { seed, k, course, run, m, score: scoreDrama(m), cast, champion, tl, plan, hook, result, caption, colors: Object.fromEntries(COLORS.map((c) => [c.id, c.hex])) };
 }

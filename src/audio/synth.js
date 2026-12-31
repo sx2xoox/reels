@@ -1,32 +1,31 @@
-// 충돌 기록만으로 만드는 48kHz 스테레오 소리. 녹음 파일은 쓰지 않는다.
-// 나무 톡(핀), 유리 딱(구슬끼리), 낮은 퉁(레일·벽), 황동 팅(날개·진자), 구르는 소리, 결승 화음
+// 충돌 기록만으로 만드는 48kHz 스테레오 소리. 녹음 파일은 쓰지 않는다. 소리는 부딪힌 캐릭터의 재질을 따른다
 import fs from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { FPS } from '../director.js';
-import { KIND } from '../physics/world.js';
 import { makeRng } from '../rng.js';
+import { KIND, stateAt } from '../sim.js';
 
 export const SR = 48000; const TAU = 2 * Math.PI;
-// [주파수, 세기, 감쇠(초)] 와 타격음(잡음)의 길이·세기
-const VOICE = {
-  wood: { modes: [[540, 1, 0.045], [1130, 0.55, 0.026], [2050, 0.25, 0.014]], noise: [0.004, 0.5], gain: 0.5 },
-  glass: { modes: [[2650, 1, 0.05], [4470, 0.5, 0.034], [7100, 0.28, 0.018]], noise: [0.0012, 0.35], gain: 0.34 },
-  thud: { modes: [[142, 1, 0.07], [263, 0.6, 0.045], [640, 0.3, 0.02]], noise: [0.005, 0.3], gain: 0.42 },
-  brass: { modes: [[830, 0.7, 0.2], [2210, 0.6, 0.15], [3890, 0.3, 0.09]], noise: [0.002, 0.25], gain: 0.3 },
+// [주파수, 세기, 감쇠(초)] 와 타격 잡음의 길이·세기
+export const VOICE = {
+  wood: { modes: [[610, 1, 0.04], [1280, 0.5, 0.022], [2240, 0.22, 0.012]], noise: [0.004, 0.5], gain: 0.5 }, // 톡
+  ceramic: { modes: [[1480, 1, 0.026], [2890, 0.6, 0.016], [4620, 0.34, 0.01]], noise: [0.0015, 0.6], gain: 0.42 }, // 딱
+  enamel: { modes: [[1960, 1, 0.05], [3720, 0.45, 0.03], [5900, 0.22, 0.014]], noise: [0.0014, 0.4], gain: 0.36 },
+  glass: { modes: [[3130, 1, 0.13], [5270, 0.55, 0.08], [8210, 0.3, 0.035]], noise: [0.001, 0.25], gain: 0.27 }, // 칭
+  brass: { modes: [[1175, 0.9, 0.26], [2720, 0.5, 0.17], [4660, 0.28, 0.09]], noise: [0.0018, 0.2], gain: 0.27 }, // 딩
+  marble: { modes: [[960, 1, 0.03], [2110, 0.65, 0.02], [3850, 0.3, 0.012]], noise: [0.0022, 0.55], gain: 0.46 },
+  cork: { modes: [[330, 1, 0.028], [690, 0.35, 0.015]], noise: [0.006, 0.6], gain: 0.52 },
+  obsidian: { modes: [[1240, 1, 0.045], [2570, 0.7, 0.03], [4980, 0.3, 0.018]], noise: [0.0016, 0.5], gain: 0.4 },
+  plank: { modes: [[172, 1, 0.075], [318, 0.6, 0.05], [705, 0.35, 0.022]], noise: [0.005, 0.35], gain: 0.4 }, // 원목 장치의 낮은 울림
 };
-const voiceOf = (e) => (e.kind === KIND.BALL ? 'glass' : e.kind === KIND.PIN ? 'wood' : e.kind === KIND.ROTOR || e.kind === KIND.BOB ? 'brass' : 'thud');
-
 function strike(buf, at, name, { level, bright, pitch, pan }, rng) {
   const v = VOICE[name]; const s0 = Math.round(at * SR); const gl = Math.cos(((pan + 1) * Math.PI) / 4) * Math.SQRT2; const gr = Math.sin(((pan + 1) * Math.PI) / 4) * Math.SQRT2; const N = buf[0].length;
-  const len = Math.min(N - s0, Math.round(SR * 6 * Math.max(...v.modes.map((m) => m[2])))); if (len <= 0 || s0 < 0) return;
-  v.modes.forEach(([f, a, d], q) => { const w = (TAU * f * pitch) / SR; const k = 2 * Math.cos(w); const dec = Math.exp(-1 / (d * SR)); let y1 = 0; let y2 = -Math.sin(w); const g = v.gain * level * a * (q ? bright ** q : 1); let e = g; // 공진기 두 항으로 감쇠 사인파를 만든다
+  v.modes.forEach(([f, a, d], q) => { const len = Math.min(N - s0, Math.round(SR * 5.5 * d)); if (len <= 0 || s0 < 0) return; const w = (TAU * f * pitch) / SR; const k = 2 * Math.cos(w); const dec = Math.exp(-1 / (d * SR)); let y1 = 0; let y2 = -Math.sin(w); let e = v.gain * level * a * (q ? bright ** q : 1);
     for (let i = 0; i < len; i++) { const y = k * y1 - y2; y2 = y1; y1 = y; const o = y1 * e * Math.min(1, i / 24); e *= dec; buf[0][s0 + i] += o * gl; buf[1][s0 + i] += o * gr; } });
-  const n = Math.min(len, Math.round(v.noise[0] * SR * 5)); let lp = 0; const c = 0.15 + 0.7 * bright; for (let i = 0; i < n; i++) { lp += (rng.range(-1, 1) - lp) * c; const o = lp * v.noise[1] * v.gain * level * Math.exp(-i / (v.noise[0] * SR)); buf[0][s0 + i] += o * gl; buf[1][s0 + i] += o * gr; }
+  const n = Math.min(N - s0, Math.round(v.noise[0] * SR * 5)); let lp = 0; const c = 0.15 + 0.7 * bright; for (let i = 0; i < n; i++) { lp += (rng.range(-1, 1) - lp) * c; const o = lp * v.noise[1] * v.gain * level * Math.exp(-i / (v.noise[0] * SR)); buf[0][s0 + i] += o * gl; buf[1][s0 + i] += o * gr; }
 }
-// 결승의 맑은 종소리 화음
-function ding(buf, at) {
-  const N = buf[0].length; const s0 = Math.round(at * SR);
-  [[1046.5, 0, -0.35, 1], [1318.5, 0.045, 0.2, 0.8], [1568, 0.09, -0.1, 0.75], [2093, 0.14, 0.4, 0.7]].forEach(([f, dt, pan, a]) => { const s = s0 + Math.round(dt * SR); const L = 0.17 * a * (1 - pan * 0.5); const R = 0.17 * a * (1 + pan * 0.5);
+function chord(buf, at, notes, gain) { // 맑은 종소리 화음
+  const N = buf[0].length; notes.forEach(([f, dt, pan, a]) => { const s = Math.round((at + dt) * SR); const L = gain * a * (1 - pan * 0.5); const R = gain * a * (1 + pan * 0.5);
     for (let i = 0; i < SR * 2.9 && s + i < N; i++) { const t = i / SR; const o = Math.min(1, i / 60) * (Math.sin(TAU * f * t) * Math.exp(-t / 0.85) + 0.32 * Math.sin(TAU * f * 2.756 * t) * Math.exp(-t / 0.22) + 0.14 * Math.sin(TAU * f * 5.404 * t) * Math.exp(-t / 0.07) + 0.3 * Math.sin(TAU * f * 0.5 * t) * Math.exp(-t / 1.1)); buf[0][s + i] += o * L; buf[1][s + i] += o * R; } });
 }
 function reverb(inp, seconds) { // 병렬 빗살 4개와 전역통과 2개
@@ -35,23 +34,29 @@ function reverb(inp, seconds) { // 병렬 빗살 4개와 전역통과 2개
     for (const d0 of [241, 83]) { const d = d0 + ch * 11; const b = new Float32Array(d); for (let i = 0, p = 0; i < N; i++) { const y = b[p] - 0.6 * out[i]; b[p] = out[i] + 0.6 * y; out[i] = y; if (++p === d) p = 0; } }
     return out; });
 }
-export function synthesize({ p, tl, cam, speedAt }) {
-  const N = Math.round(tl.duration * SR); const mk = () => [new Float32Array(N), new Float32Array(N)]; const dry = mk(); const rng = makeRng(p.runNo + 1); let count = 0;
-  const camAt = (t) => cam[Math.max(0, Math.min(cam.length - 1, Math.round(t * FPS)))]; const { hero, rival, climax } = p.verdict; const last = new Map(); const streak = new Map();
-  for (const e of p.run.events) {
-    if (e.j < 0.22) continue; const at = tl.out(e.t); if (at >= tl.duration - 0.02) break; const [cx, cy, vw] = camAt(at); const dx = (e.x - cx) / (vw / 2); const dy = Math.abs(e.y - cy) / ((vw * 16) / 18); if (dy > 1.6) continue;
-    const key = `${e.a}:${e.kind}:${e.kind === KIND.BALL ? e.b : ''}`; if (at - (last.get(key) ?? -1) < 0.035) continue; last.set(key, at); // 맞붙어 떨리는 접촉은 한 번만
-    const k = e.t - (streak.get(e.a)?.t ?? -9) < 0.45 ? Math.min(7, streak.get(e.a).k + 1) : 0; streak.set(e.a, { t: e.t, k });
-    const main = e.a === hero || e.a === rival || e.b === hero || e.b === rival; const near = Math.max(0, 1 - Math.abs(climax - e.t) / 6); const f = Math.min(1, e.j / 5); const slow = tl.speed(at);
-    strike(dry, at, voiceOf(e), { level: (0.03 + 0.97 * f ** 1.25) * (main ? 1.15 : 0.8) * Math.max(0.12, 1 - 0.85 * Math.max(0, dy - 0.85)), bright: 0.35 + 0.65 * f, pitch: (1 + 0.022 * k + (main ? 0.07 * near : 0)) * (0.9 + 0.1 * slow) * rng.range(0.96, 1.04), pan: Math.max(-0.8, Math.min(0.8, dx * 0.7)) }, rng); count++;
+export function synthesize({ run, tl, plan, cast, seed }) {
+  const N = Math.round(tl.duration * SR); const mk = () => [new Float32Array(N), new Float32Array(N)]; const dry = mk(); const rng = makeRng(seed ^ 0x5bd1); let count = 0; const podium = new Set(run.finish.slice(0, 3)); const BIN = 0.03; const bins = [];
+  for (const e of run.events) {
+    if (e.j < 1) continue; const at = tl.out(e.t); if (at >= tl.podium) continue; const [cx, cy, vw] = plan.cam[Math.min(plan.cam.length - 1, Math.round(at * FPS))]; const dy = Math.abs(e.y - cy) / ((vw * 16) / 18); if (dy > 1.3) continue;
+    const lead = plan.top[Math.min(plan.top.length - 1, Math.round(at * FPS))].includes(e.a) || (tl.sim(at) > run.gates[4].open && podium.has(e.a)); const f = Math.min(1, e.j / 7.5); (bins[Math.floor(at / BIN)] ??= []).push({ e, at, f, lead, w: f * (lead ? 2.2 : 1) * (1 - 0.7 * Math.max(0, dy - 0.8)), pan: Math.max(-0.8, Math.min(0.8, ((e.x - cx) / (vw / 2)) * 0.75)) });
   }
-  // 구르는 소리: 화면 안 구슬의 평균 속력이 클수록 커지고 밝아진다
-  let a = 0; let b = 0; let c = 0; let g = 0; for (let i = 0; i < N; i++) { const t = i / SR; if (i % 480 === 0) g = Math.min(1, speedAt(t) / 4); const w = rng.range(-1, 1); a += (w - a) * 0.035; b += (a - b) * (0.02 + 0.05 * g); c += ((b - c) * 40) / SR; const o = (b - c) * 0.13 * g; dry[0][i] += o; dry[1][i] += o * 0.9 + (a - b) * 0.012 * g; }
-  // 슬로모션에서는 소리가 물속처럼 가라앉고 잔향이 남는다
-  const send = mk(); for (let ch = 0; ch < 2; ch++) { let y1 = 0; let y2 = 0; let s = 0; for (let i = 0; i < N; i++) { if (i % 64 === 0) s = Math.min(1, (1 - tl.speed(i / SR)) / 0.6); const k = 1 - Math.exp((-TAU * 18000 * (850 / 18000) ** s) / SR); y1 += (dry[ch][i] - y1) * k; y2 += (y1 - y2) * k; dry[ch][i] = y2 * (1 - 0.35 * s); send[ch][i] = y2 * (0.12 + 0.5 * s); } }
-  ding(dry, tl.win); const chime = mk(); ding(chime, tl.win); for (let ch = 0; ch < 2; ch++) for (let i = 0; i < N; i++) send[ch][i] += chime[ch][i] * 0.22;
-  const wet = reverb(send, 1.5); const pcm = Buffer.alloc(N * 4); let peak = 0;
-  for (let i = 0; i < N; i++) { const fade = Math.min(1, i / 480, (N - 1 - i) / (SR * 0.35)); for (let ch = 0; ch < 2; ch++) { const v = Math.tanh((dry[ch][i] + wet[ch][i]) * 1.25) * 0.8 * fade; if (!Number.isFinite(v)) throw new Error('소리에 NaN·무한대'); peak = Math.max(peak, Math.abs(v)); pcm.writeInt16LE(Math.round(v * 32767), i * 4 + ch * 2); } }
+  // 30ms 마다 큰 것부터 6개까지 재질 소리로, 나머지는 '와르르' 잔알갱이의 양으로 쌓인다
+  const mass = new Float32Array(Math.ceil(tl.duration / BIN) + 2);
+  bins.forEach((b, k) => { b.sort((p, q) => q.w - p.w); mass[k] = b.reduce((s, h) => s + h.f, 0); const crowd = 1 / Math.sqrt(Math.max(1, b.length / 2)); for (const h of b.slice(0, 6)) { const { e, at, f } = h; const level = (0.05 + 0.95 * f ** 1.2) * (h.lead ? 1.25 : 0.8 * crowd); const o = { level, bright: 0.35 + 0.65 * f, pan: h.pan }; const slow = 0.88 + 0.12 * tl.speed(at);
+    strike(dry, at, cast[e.a].material, { ...o, pitch: rng.range(0.93, 1.07) * slow }, rng); count++; if (e.kind !== KIND.BODY) strike(dry, at, 'plank', { ...o, level: level * (e.kind === KIND.PEG ? 0.35 : 0.8), pitch: (e.kind === KIND.PEG ? 2.1 : e.kind === KIND.HAMMER ? 0.7 : 1) * rng.range(0.94, 1.06) * slow }, rng); } });
+  let env = 0; let a = 0; let b = 0; let gl = 0; let gr = 0; let r = 0; const st = [0, 0, 0, 0];
+  for (let i = 0; i < N; i++) { const t = i / SR; const m = Math.min(1, mass[Math.floor(t / BIN)] / 9); env += (m - env) * (m > env ? 0.0009 : 0.00016); // 낱알이 구르는 소리: 아주 짧은 나무 알갱이를 무작위로 흩뿌린다
+    if (rng.next() < (env * 260) / SR) strike(dry, t, rng.next() < 0.6 ? 'wood' : 'marble', { level: 0.05 + 0.13 * env * rng.next(), bright: 0.5, pitch: rng.range(0.7, 1.7), pan: rng.range(-0.8, 0.8) }, rng);
+    if (i % 1600 === 0) { r = 0; if (t < tl.podium) { const s = tl.sim(t); const top = plan.top[Math.min(plan.top.length - 1, Math.floor(t * FPS))]; for (const q of top) { stateAt(run, q, s, st); const [x, y] = st; stateAt(run, q, Math.max(0, s - 0.05), st); r += Math.min(1, Math.hypot(x - st[0], y - st[1]) / 0.35) / 3; } } }
+    const w = rng.range(-1, 1); a += (w - a) * 0.03; b += (a - b) * 0.05; gl += (r - gl) * 0.0003; gr = 0.008 + 0.07 * env + 0.03 * gl; dry[0][i] += (a - b) * gr * 3 + b * gr * 2; dry[1][i] += (a - b) * gr * 2.4 + b * gr * 2.3; }
+  for (const [q, at] of [0.1, 0.36, 0.62].entries()) strike(dry, at, 'wood', { level: 0.5, bright: 0.7, pitch: 0.8 + q * 0.12, pan: 0 }, rng); // 출발 신호 톡 톡 톡
+  for (const g of run.gates) for (const [s, p] of [[g.open, 0.8], [g.close, 1.15]]) if (s < Infinity && tl.out(s) < tl.podium) for (const [dt, l] of [[0, 1.3], [0.06, 0.7]]) strike(dry, tl.out(s) + dt, 'plank', { level: l, bright: 0.8, pitch: p, pan: 0 }, rng);
+  // 슬로모션에서는 소리가 가라앉고 잔향이 남는다
+  const send = mk(); for (let ch = 0; ch < 2; ch++) { let y1 = 0; let y2 = 0; let s = 0; for (let i = 0; i < N; i++) { if (i % 64 === 0) s = Math.min(1, (1 - tl.speed(i / SR)) / 0.6); const k = 1 - Math.exp((-TAU * 18000 * (1100 / 18000) ** s) / SR); y1 += (dry[ch][i] - y1) * k; y2 += (y1 - y2) * k; dry[ch][i] = y2 * (1 - 0.25 * s); send[ch][i] = y2 * (0.1 + 0.45 * s); } }
+  const bell = mk(); const maj = [[1046.5, 0, -0.35, 1], [1318.5, 0.045, 0.2, 0.8], [1568, 0.09, -0.1, 0.75], [2093, 0.14, 0.4, 0.7]]; chord(bell, tl.win, maj, 0.2); [2, 1, 0].forEach((q, i) => { const at = tl.podium + 0.38 + i * 0.2; const v = cast[run.finish[q]].material; strike(bell, at, 'plank', { level: 0.9, bright: 0.6, pitch: 0.9, pan: [0, -0.5, 0.5][q] }, rng); strike(bell, at, v, { level: 0.8, bright: 0.8, pitch: 1, pan: [0, -0.5, 0.5][q] }, rng); }); chord(bell, tl.podium + 0.8, [[523.25, 0, -0.3, 0.9], [783.99, 0.05, 0.3, 0.8], [1046.5, 0.1, 0, 0.9], [1318.5, 0.15, -0.2, 0.7], [1568, 0.2, 0.3, 0.6]], 0.17);
+  for (let ch = 0; ch < 2; ch++) for (let i = 0; i < N; i++) { dry[ch][i] += bell[ch][i]; send[ch][i] += bell[ch][i] * 0.22; }
+  const wet = reverb(send, 1.3); const pcm = Buffer.alloc(N * 4); let peak = 0;
+  for (let i = 0; i < N; i++) { const fade = Math.min(1, i / 480, (N - 1 - i) / (SR * 0.35)); for (let ch = 0; ch < 2; ch++) { const v = Math.tanh((dry[ch][i] + wet[ch][i]) * 1.1) * 0.8 * fade; if (!Number.isFinite(v)) throw new Error('소리에 NaN·무한대'); peak = Math.max(peak, Math.abs(v)); pcm.writeInt16LE(Math.round(v * 32767), i * 4 + ch * 2); } }
   return { pcm, count, peak };
 }
 export function writeWav(file, pcm) {

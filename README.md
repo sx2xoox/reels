@@ -1,121 +1,70 @@
-# 대역전 구슬 하이라이트 릴스
+# Tumble House
 
-같은 경주를 수백 번 물리 시뮬레이션하고, 그중 가장 극적인 한 판만 골라 세로 영상(1080x1920, 30fps, 28~48초)으로 만든다.
-결과를 미리 정하거나 궤적을 고치지 않는다. 바꾸는 것은 출발 배치와 코스뿐이고, 고르는 일은 `miracleScore` 가 한다.
-AI 이미지, 스톡, 녹음 음원은 쓰지 않는다. 화면은 CPU 레이트레이서(`src/render/render.cpp`), 소리는 충돌 기록을 읽는 합성기(`src/audio/synth.js`)가 만든다.
+작은 캐릭터 300명이 원목 코스를 함께 떨어지고 한 명만 우승하는 3D 물리 쇼입니다. 세로 릴스 한 편을 시뮬레이션, 렌더링, 소리 합성, 검수, 업로드 대기까지 자동으로 만듭니다.
 
-## 시나리오 4종
+- **물리**: 결정적 3D 군중 물리(240Hz). 모두 크기, 무게, 탄성이 같습니다. 재질과 효과 정보는 물리 코드에 들어가지 않습니다.
+- **구성**: 300명 → 관문 150명 → 40명 → 12명 → 파이널 드롭. 관문은 정원이 지나가면 닫힙니다.
+- **판 고르기**: 후보 160판을 돌려 막판 역전, 아슬아슬한 생존, 사진 판정이 가장 뚜렷한 판을 고릅니다. 결과를 조작하지 않고, 훅과 캡션에는 그 판의 실제 기록만 씁니다.
+- **화면**: Three.js. 베이지 석고 벽, 밝은 원목, 왼쪽 위의 따뜻한 빛과 부드러운 그림자. 결승 직전 약 1.75초는 0.4배속입니다.
+- **소리**: 녹음 파일 없이 충돌 기록에서 합성합니다. 재질마다 음색이 다릅니다. -14 LUFS, 트루 피크 -1 dBTP 이하.
 
-| id | 내용 | 뽑히는 조건 |
-| --- | --- | --- |
-| `last-second-steal` | 결승 직전 2초 안의 역전 | 1초 이상 선두였던 구슬이 막판에 추월당하고, 우승 구슬은 2초 전까지 3위 이하 |
-| `one-in-thousand-clutch` | 24개 중 하나만 생존 | 나머지는 모두 함정에 갇히고, 생존자는 코스 후반에 함정 테두리를 스침 |
-| `edge-hang-drama` | 결승 턱 앞에서 버티기 | 2.2~8초 매달린 뒤 다른 구슬에 부딪혀 결말이 남 |
-| `friendly-betrayal` | 선두가 정면충돌로 추락 | 되돌아온 구슬에 맞아 방향이 뒤집히고 2초 뒤 4위 이하 |
+## 캐릭터
 
-`miracleScore` 는 선두 교체(코스 70~95% 구간은 5배), 결승 부근 충돌, 1·2위 시간차(0.05~0.4초에 큰 가산점), 연속 핀 충돌, 최고 충격, 충돌 밀도에 시나리오별 점수를 더한 값이다. 너무 짧거나 막히거나 발산한 판은 버린다.
+재질 8 × 효과 6 × 색 16 × 표정 8 × 장식 7 = 43,008가지. 준비된 조합만 고를 수 있고 그림을 그리거나 올리는 기능은 없습니다. 닉네임은 한글, 영문, 숫자 12자까지이며 금칙어 필터(`src/names.js`)를 통과해야 합니다.
 
-영상에 나오는 `1 in 800 runs`, `RUN #57`, `MARGIN` 은 모두 실제 기록이다. `verify.js` 가 후보를 전부 다시 돌려 그 판이 정말 1위인지 확인한다.
+참가 페이지(`site/`)는 고른 조합을 `TH1-01234-Mina` 같은 코드로 만들어 줍니다. 운영자가 코드를 명단에 넣으면 다음 화부터 나옵니다. 300명보다 적으면 스튜디오 캐릭터가 채우고, 많으면 화마다 추첨합니다. 지난 우승자는 항상 나오고 왕관을 씁니다.
 
-## 실행
+```bash
+npm run build-site
+```
 
-Node 20 이상, `g++`, `ffmpeg`(`ffprobe` 포함)가 필요하다.
+```bash
+node scripts/roster.js add "TH1-01234-Mina"
+```
+
+`dist/` 를 정적 호스팅에 올리면 됩니다. 다른 형식의 명단은 `node scripts/roster.js import 파일.json` 으로 옮깁니다. 조합 정보가 없는 참가자는 기본 도자기 스킨이 되고, 그림과 계정 주소는 버립니다.
+
+## 만들기
+
+Node 22, ffmpeg, Chromium 이 필요합니다.
 
 ```bash
 npm ci
 ```
 
 ```bash
-npm test
+npx playwright-core install --with-deps --only-shell chromium
 ```
 
 ```bash
-node scripts/make-episode.js --episode 1
+node scripts/make-episode.js --episode next
 ```
 
 ```bash
 node scripts/verify.js --episode 1
 ```
 
-| 옵션 | 결과 |
-| --- | --- |
-| `--candidates 800` | 돌려 볼 후보 판 수 (기본 800). 코스 4개에 나눠 돌린다 |
-| `--episode next --dry-run` | 렌더링 없이 탐색과 좌표 검사만 실행 |
-| `--scenario edge-hang-drama --seed 42 --still 1,peak,win` | 1초, 결정적 순간, 결승 뒤 장면을 PNG 로 저장 |
-| `--lite` | `--still` 을 절반 크기로 그린다. 완성본에는 쓸 수 없다 |
+결과는 `out/epNNN/` 의 `reel.mp4`, `cover.jpg`, `caption.txt`, `meta.json` 입니다. 스틸만 보려면 `--seed 42 --still 3,win,end`, 빠른 점검은 `--lite` 를 붙입니다. `--lite` 결과물은 검수를 통과하지 못합니다.
 
-`--episode` 없이 `--scenario` 만 주면 미리보기이며 이력에 남지 않는다. 4코어에서 한 편에 10분 안팎 걸린다.
-
-결과는 `out/epNNN/` 의 `reel.mp4`, `cover.jpg`, `caption.txt`, `meta.json` 이다. 저장소에는 샘플 3편만 두고, 이후 편은 GitHub Release `epNNN` 에 올라간다.
-
-## 구조
-
-```
-src/physics/    600Hz 강체 구슬 엔진, 코스 부품(레일, 핀, 날개, 진자, 지붕, 깔때기)
-src/scenarios/  시나리오 모듈과 채점
-src/search.js   여러 코어로 후보 판을 돌려 1위 찾기
-src/director.js 슬로모션 시간표, 카메라, 순위 표시
-src/render/     장면 변환, 글자, 레이트레이서, 인코딩
-src/audio/      충돌음 합성과 마스터링(-14 LUFS)
-src/plan.js     다음 화의 시나리오·시드 결정, 중복 방지
-src/queue.js    게시 대기열 규칙 (CLI 와 Worker 가 함께 사용)
-data/           시나리오 순서, 제작 이력, 게시 대기열
-```
-
-## 새 시나리오 추가 방법
-
-1. `src/scenarios/내-시나리오.js` 에 `id, count, radius, minRace, maxRace, hook(f), caption(f), build(rng), judge(m, course, run, xs, ys)` 를 내보낸다. 짧은 예는 `last-second-steal.js` 다.
-2. `build` 는 `builder` 의 부품으로 코스를 쌓고 `done()` 을 돌려준다. `judge` 는 기록을 읽기만 하며, 조건에 안 맞으면 `null`, 맞으면 `{ bonus, climax, hero, rival, facts }` 를 돌려준다.
-3. `src/scenarios/index.js` 와 `data/catalog.json` 에 등록한다. 테스트는 등록된 모든 시나리오에 자동으로 적용된다.
+검수 항목: 1080×1920, 30fps, 28~45초, bt709, 음량과 피크, 무음 구간, NaN, 같은 시드로 재현되는지, 캡션이 기록과 같은지, 슬로모션 길이, `WINNER` 글자의 명암비.
 
 ## 자동 제작
 
-- `render.yml`: 매일 한국시간 06:17 에 후보 800판을 돌려 다음 화를 만들고, 검수를 통과하면 Release 에 올린 뒤 이력과 대기열을 커밋한다. 검수에 실패하면 올리지도 기록하지도 않는다. 미게시 편이 6개 쌓이면 쉰다.
-- `posted.yml`: Worker 없이 게시 완료를 표시할 때 쓴다. 입력은 `id`, `instagram_url`.
-- `test.yml`: 푸시마다 테스트, 500판 탐색, 경량 스틸을 실행한다.
+- `.github/workflows/render.yml` 매일 한국시간 06:17. 검수를 통과하면 Release 에 올리고 `data/queue.json`, `data/history.json`, `data/season.json` 을 커밋합니다. 미게시 편이 6편이면 쉽니다.
+- `.github/workflows/posted.yml` 게시 완료 표시. `.github/workflows/entry.yml` 참가 코드 추가.
+- `data/season.json` 우승, 생존, 연승 누적 기록.
 
-예약 실행은 저장소의 기본 브랜치에서만 돈다. 별도 비밀값은 필요 없다.
+업로더용 API(`worker/`, Cloudflare Workers)는 모두 `Authorization: Bearer <AUTOMATION_TOKEN>` 이 필요합니다.
 
-## Cloudflare 배포
-
-Worker 는 DB 없이 이 저장소의 `data/` 를 읽고 쓴다. 비밀값 두 개를 준비한다.
-
-- `AUTOMATION_TOKEN`: 32자 이상의 임의 문자열 (`openssl rand -hex 32`)
-- `GITHUB_TOKEN`: 이 저장소만 고른 fine-grained 토큰. 권한은 Contents 와 Actions 의 Read and write
-
-```bash
-npx wrangler deploy
-```
-
-```bash
-npx wrangler secret put AUTOMATION_TOKEN
-```
-
-```bash
-npx wrangler secret put GITHUB_TOKEN
-```
-
-저장소를 옮기면 `wrangler.jsonc` 의 `GITHUB_REPO` 를 바꾼다. 기본 브랜치가 아닌 곳을 쓰려면 `vars` 에 `GITHUB_BRANCH` 를 넣는다.
-
-## 뮤즈 API 연동
-
-모든 요청에 `Authorization: Bearer <AUTOMATION_TOKEN>` 을 붙인다.
-
-| 요청 | 응답 |
+| 경로 | 하는 일 |
 | --- | --- |
-| `GET /api/admin/jobs` | `{ jobs: 최근 50개, pending: [미게시 id], next_episode }` |
-| `GET /api/admin/jobs/video?id=N` | `{ url, cover_url, caption, scenario, candidates, miracle_score, finish_margin_s, winner, duration }` |
-| `POST /api/admin/jobs/posted` `{ id, instagram_url? }` | `{ changed: 1 }`, 이미 표시됐으면 `{ changed: 0 }` |
-| `POST /api/admin/jobs` `{ episode?, scenario?, seed? }` | `202`, 바로 한 편 렌더링 (빈 값은 자동) |
+| `GET /api/admin/jobs` | 최근 편, 미게시 목록, 다음 화 번호 |
+| `GET /api/admin/jobs/video?id=1` | 영상·커버 주소와 캡션 |
+| `POST /api/admin/jobs` | 바로 한 편 렌더링 `{ "episode": 7, "seed": 42 }` (둘 다 선택) |
+| `POST /api/admin/jobs/posted` | 게시 완료 `{ "id": 1, "instagram_url": "..." }`. 이미 표시됐으면 `changed: 0` |
 
-뮤즈의 게시 순서:
+배포할 때 비밀값 `AUTOMATION_TOKEN`(32자 이상)과 `GITHUB_TOKEN`(이 저장소의 Contents, Actions 쓰기 권한)을 `npx wrangler secret put` 으로 넣습니다.
 
-1. `GET jobs` 의 `pending` 에서 가장 작은 id 를 고른다.
-2. `GET jobs/video?id=` 로 영상 주소, 커버, 캡션을 받아 인스타그램에 올린다.
-3. `POST jobs/posted` 로 표시한다. `changed: 0` 이면 다른 쪽에서 이미 처리한 것이다.
+## 오픈소스
 
-`url` 은 로그인 없이 열리는 공개 주소라 Instagram Graph API 의 `video_url` 에 그대로 넣을 수 있다. 리다이렉트를 따라가지 않는 업로더라면 내려받아서 올린다.
-
-## 폰트
-
-`assets/fonts` 는 Archivo 를 줄여 만든 파일이며 SIL Open Font License 를 따른다 (`OFL.txt`).
+three.js (MIT), Noto Sans KR (SIL OFL 1.1), Playwright (Apache-2.0).

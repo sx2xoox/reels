@@ -1,19 +1,23 @@
 {
-  "name": "miracle-reels",
-  "version": "3.0.0",
+  "name": "tumble-house",
+  "version": "4.0.0",
   "private": true,
-  "description": "Marble-race highlight reels: hundreds of honest physics runs, the wildest one rendered, fully automated.",
+  "description": "300 little characters, one wooden course, one winner. Deterministic 3D crowd physics, Three.js rendering, synthesised sound.",
   "type": "module",
   "scripts": {
     "episode": "node scripts/make-episode.js",
     "verify": "node scripts/verify.js",
     "queue": "node scripts/queue.js",
+    "preview": "node scripts/serve.js",
+    "build-site": "node scripts/build-site.js",
     "test": "node --test"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "@resvg/resvg-js": "2.6.2"
+    "@fontsource/noto-sans-kr": "5.2.9",
+    "playwright-core": "1.63.0",
+    "three": "0.186.1"
   }
 }

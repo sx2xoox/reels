@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tumble House</title><meta name="description" content="300 little characters, one wooden course, one winner.">
+<link rel="stylesheet" href="/node_modules/@fontsource/noto-sans-kr/500.css"><link rel="stylesheet" href="/node_modules/@fontsource/noto-sans-kr/800.css">
+<style>
+:root{--ink:#33251e;--soft:#6b5344;--wall:#f0e6d3;--paper:#fbf5ea;--line:#d9c7a9}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--wall);color:var(--ink);font:500 16px/1.5 "Noto Sans KR",sans-serif;word-break:keep-all}
+main{max-width:1040px;margin:0 auto;padding:28px 16px 64px;display:grid;gap:24px}header h1{margin:0;font-size:30px;font-weight:800;line-height:1.2}header p{margin:6px 0 0;color:var(--soft);max-width:36em}
+#view{width:100%;aspect-ratio:1;max-height:52vh;border-radius:18px;display:block;background:#ecdfc6;object-fit:cover}
+fieldset{border:0;margin:0 0 20px;padding:0;min-width:0}legend{font-weight:800;padding:0;margin-bottom:8px}.row{display:flex;flex-wrap:wrap;gap:8px}
+.row button{min-height:44px;padding:8px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;cursor:pointer}.row button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fbf4e6}
+.row .sw{width:44px;padding:0;border-radius:50%;border:3px solid var(--wall);box-shadow:0 0 0 1.5px var(--line)}.row .sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}button:focus-visible,input:focus-visible{outline:3px solid #3f689b;outline-offset:2px}
+input{width:100%;min-height:48px;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);font:inherit;font-size:18px}.msg{min-height:1.5em;margin:6px 0 0;color:#8f3029}
+.go{width:100%;min-height:52px;border:0;border-radius:14px;background:var(--ink);color:#fbf4e6;font:inherit;font-weight:800;font-size:17px;cursor:pointer}.go:disabled{opacity:.45;cursor:default}.alt{background:none;border:1.5px solid var(--ink);color:var(--ink);margin-bottom:22px}
+#code{display:block;margin-top:14px;padding:14px;border-radius:12px;background:var(--paper);border:1.5px dashed var(--soft);font:inherit;font-weight:800;overflow-wrap:anywhere;user-select:all}.hint{color:var(--soft);margin:8px 0 0}
+@media(min-width:820px){main{grid-template-columns:400px 1fr;align-items:start;gap:28px 40px;padding-top:44px}header{grid-column:1/-1}#stage{position:sticky;top:24px}#view{max-height:none}}
+</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script></head>
+<body><main><header><h1>Tumble House</h1><p id="lead"></p></header><div id="stage"><canvas id="view" width="800" height="800" role="img"></canvas></div>
+<form id="form"><button type="button" class="go alt" id="dice"></button><div id="opts"></div><fieldset><legend><label for="name" id="lname"></label></legend><input id="name" maxlength="12" autocomplete="off" spellcheck="false" aria-describedby="msg"><p class="msg" id="msg" role="status"></p></fieldset><button class="go" id="make" type="submit"></button><div id="done" hidden><output id="code"></output><p class="hint" id="hint" role="status"></p></div></form></main><script type="module" src="./app.js"></script></body></html>

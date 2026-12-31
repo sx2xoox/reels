@@ -1,30 +1,18 @@
-// 후보 판을 여러 코어로 나눠 돌리고 miracleScore 1위를 고른다. 코어 수와 상관없이 결과는 같다
+// 후보 판을 여러 코어에서 돌려 가장 극적인 판을 고른다. 같은 시드·후보 수면 항상 같은 판이 뽑힌다
 import os from 'node:os';
-import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { getScenario, makeCourse, play } from './scenarios/index.js';
-import { hashSeed } from './rng.js';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { buildCourse } from './course.js';
+import { measure, scoreDrama } from './drama.js';
+import { hashSeed, makeRng } from './rng.js';
+import { simulate } from './sim.js';
 
-const better = (a, b) => !b || a.score > b.score || (a.score === b.score && a.run < b.run);
-const COURSES = 4; // 후보 판을 코스 4개에 고르게 나눈다. 판 번호가 코스와 출발 배치를 함께 정한다
-const courseOf = (seed, run, batch) => hashSeed(seed, 'course', (run % COURSES) + batch * COURSES);
-function scan(id, seed, batch, from, to, step) {
-  const sc = getScenario(id); const built = new Map(); let best = null; let hits = 0; let bad = 0;
-  for (let r = from; r < to; r += step) {
-    const cs = courseOf(seed, r, batch); if (!built.has(cs)) built.set(cs, makeCourse(sc, cs)); let p; try { p = play(sc, built.get(cs), cs, r); } catch (e) { if (e.name !== 'SimulationError') throw e; bad++; continue; } // 발산한 판은 버린다
-    if (p.score > 0) { hits++; const c = { run: r, score: p.score }; if (better(c, best)) best = c; }
-  }
-  return { best, hits, bad };
-}
-if (!isMainThread && workerData?.scan) parentPort.postMessage(scan(...workerData.scan));
+export const PLAYERS = 300;
+export const courseOf = (seed, k) => buildCourse(makeRng(hashSeed('course', seed, Math.floor(k / 8))), PLAYERS); // 코스 하나에 8판씩
+export const runOf = (seed, k, record = false) => simulate(courseOf(seed, k), hashSeed('run', seed, k), { record });
+if (!isMainThread && workerData?.search === 'drama') { const { seed, from, step, count } = workerData; for (let k = from; k < count; k += step) { const m = measure(runOf(seed, k)); parentPort.postMessage({ k, score: scoreDrama(m), m }); } }
 
-// 후보 candidates 판을 모두 돌리고 1위를 돌려준다. 조건을 만족하는 판이 없으면 새 코스로 더 돌리고, 돌린 판은 모두 후보 수에 더한다
-export async function findMiracle(id, seed, candidates, { workers = os.availableParallelism(), maxBatches = 5, log = () => {} } = {}) {
-  for (let b = 0; b < maxBatches; b++) {
-    const lo = b * candidates; const hi = lo + candidates;
-    const parts = await Promise.all(Array.from({ length: workers }, (_, w) => new Promise((ok, no) => { const t = new Worker(new URL(import.meta.url), { workerData: { scan: [id, seed, b, lo + w, hi, workers] } }); t.once('message', ok); t.once('error', no); })));
-    const best = parts.reduce((x, p) => (p.best && better(p.best, x) ? p.best : x), null); const sum = (k) => parts.reduce((x, p) => x + p[k], 0);
-    log(`후보 ${hi}판까지: 조건을 만족한 판 ${sum('hits')}개${sum('bad') ? `, 발산해 버린 판 ${sum('bad')}개` : ''}`);
-    if (best) return { courseSeed: courseOf(seed, best.run, b), run: best.run, score: best.score, candidates: hi, qualified: sum('hits') };
-  }
-  throw new Error(`${candidates * maxBatches}판을 돌려도 조건에 맞는 판이 없어요`);
+export async function findBest(seed, count, log = () => {}) {
+  const step = Math.min(count, Math.max(1, os.availableParallelism())); const all = [];
+  await Promise.all(Array.from({ length: step }, (_, from) => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: { search: 'drama', seed, from, step, count } }); w.on('message', (r) => { all.push(r); if (all.length % 40 === 0) log(`후보 ${all.length}/${count}`); }); w.on('error', no); w.on('exit', (c) => (c ? no(new Error(`탐색 작업자 종료 ${c}`)) : ok())); })));
+  all.sort((a, b) => b.score - a.score || a.k - b.k); if (!all[0]?.m.valid) throw new Error('쓸 수 있는 판이 없어요. 후보 수를 늘려 주세요'); return { ...all[0], valid: all.filter((r) => r.m.valid).length, count };
 }
