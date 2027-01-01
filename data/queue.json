@@ -41,6 +41,27 @@
       "finished_at": "2026-12-31T07:58:32.048Z",
       "posted_at": null,
       "instagram_url": null
+    },
+    {
+      "id": 3,
+      "episode": 3,
+      "seed": 2110074395,
+      "candidates": 160,
+      "drama_score": 104,
+      "finish_margin_s": 0.012,
+      "winner": {
+        "id": "h113",
+        "name": "Velvet Pip",
+        "material": "Brushed Brass"
+      },
+      "status": "done",
+      "video_url": "https://github.com/sx2xoox/reels/releases/download/ep003/reel.mp4",
+      "cover_url": "https://github.com/sx2xoox/reels/releases/download/ep003/cover.jpg",
+      "caption": "Too close to call.\n\n300 little characters fall through one wooden course. Three gates cut the crowd, one drop decides it.\nWinner: Velvet Pip (Brushed Brass), ahead by 0.01s.\nEvery character has the same size, weight and bounce. Looks never change the odds.\n\n#physics #simulation #satisfying #3danimation #whowillwin",
+      "duration": 38.36666666666667,
+      "finished_at": "2027-01-01T02:39:21.255Z",
+      "posted_at": null,
+      "instagram_url": null
     }
   ]
 }
