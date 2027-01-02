@@ -62,6 +62,27 @@
       "finished_at": "2027-01-01T02:39:21.255Z",
       "posted_at": null,
       "instagram_url": null
+    },
+    {
+      "id": 4,
+      "episode": 4,
+      "seed": 346194124,
+      "candidates": 160,
+      "drama_score": 98.6,
+      "finish_margin_s": 0.054,
+      "winner": {
+        "id": "h87",
+        "name": "Toasty Maple",
+        "material": "Frosted Glass"
+      },
+      "status": "done",
+      "video_url": "https://github.com/sx2xoox/reels/releases/download/ep004/reel.mp4",
+      "cover_url": "https://github.com/sx2xoox/reels/releases/download/ep004/cover.jpg",
+      "caption": "Too close to call.\n\n300 little characters fall through one wooden course. Three gates cut the crowd, one drop decides it.\nWinner: Toasty Maple (Frosted Glass), ahead by 0.05s.\nEvery character has the same size, weight and bounce. Looks never change the odds.\n\n#physics #simulation #satisfying #3danimation #whowillwin",
+      "duration": 33,
+      "finished_at": "2027-01-02T02:36:16.672Z",
+      "posted_at": null,
+      "instagram_url": null
     }
   ]
 }
